@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { config } from '../config';
+import { verifyPhoneProof } from './smsOtp';
 
 // Google's public x509 certs for Firebase ID tokens. Verifying against these
 // lets us trust a client OTP login without a Firebase service-account key.
@@ -24,11 +25,17 @@ export interface FirebaseIdentity {
   phoneNumber: string | null;
 }
 
-/** Verify a Firebase ID token (RS256, Google-signed) and return its identity.
- *  Checks signature, audience (= project id), issuer and expiry. */
+/** Verify a phone-OTP token and return its identity. Accepts our own SMS OTP
+ *  proof (HS256, from smsOtp.verifyCode) or a Firebase ID token (RS256,
+ *  Google-signed; still sent by app builds from before the SMS switch).
+ *  Firebase: checks signature, audience (= project id), issuer and expiry. */
 export async function verifyFirebaseIdToken(idToken: string): Promise<FirebaseIdentity> {
   const projectId = config.firebase.projectId;
   const decoded = jwt.decode(idToken, { complete: true });
+  if (decoded && typeof decoded !== 'string' && decoded.header?.alg === 'HS256') {
+    const phone = verifyPhoneProof(idToken);
+    return { uid: `otp:${phone}`, phoneNumber: phone };
+  }
   if (!decoded || typeof decoded === 'string' || !decoded.header?.kid) {
     throw new Error('Malformed ID token');
   }

@@ -62,6 +62,20 @@ export const createLimits = () => ({
     message: 'Too many login attempts for this number. Try again in 15 minutes.',
   }),
   otpLogin: rateLimit({ windowMs: 15 * MIN, max: 30 }),
+  // Every send is a paid SMS: cap per number and per IP against SMS pumping.
+  otpSendIp: rateLimit({ windowMs: 15 * MIN, max: 20 }),
+  otpSendPhone: rateLimit({
+    windowMs: 60 * MIN,
+    max: 5,
+    key: bodyPhone,
+    message: 'Too many codes sent to this number. Wait an hour, then try again.',
+  }),
+  otpVerifyPhone: rateLimit({
+    windowMs: 15 * MIN,
+    max: 10,
+    key: bodyPhone,
+    message: 'Too many wrong codes. Wait 15 minutes, then request a new code.',
+  }),
   signup: rateLimit({ windowMs: 60 * MIN, max: 10 }),
   invites: rateLimit({ windowMs: 15 * MIN, max: 30 }),
   publicApi: rateLimit({ windowMs: MIN, max: 60 }),

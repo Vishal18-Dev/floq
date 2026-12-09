@@ -60,6 +60,17 @@ export const config = {
   firebase: {
     projectId: process.env.FIREBASE_PROJECT_ID || 'floq-cd6b5',
   },
+  // SMS OTP via 2Factor.in (DLT-registered Indian sender). No key = sends refused.
+  twoFactor: {
+    apiKey: process.env.TWOFACTOR_API_KEY || '',
+    template: process.env.TWOFACTOR_OTP_TEMPLATE || '',
+  },
+  // One 10-digit number that takes a fixed code and sends no SMS — for store
+  // reviewers. Env only; unset means no bypass.
+  otpTest: {
+    phone: (process.env.OTP_TEST_PHONE || '').replace(/\D/g, '').slice(-10),
+    code: process.env.OTP_TEST_CODE || '',
+  },
   // Subscription: manual UPI, paywall-gated. Prices in rupees. 7-day free trial
   // from signup; on expiry new sales are blocked but data stays readable.
   subscription: {

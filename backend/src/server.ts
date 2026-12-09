@@ -52,6 +52,8 @@ export function createServer() {
   // Public auth routes (Unauthenticated)
   app.use('/api/auth/login', limits.loginIp, limits.loginPhone);
   app.use('/api/auth/firebase', limits.otpLogin);
+  app.use('/api/auth/otp/send', limits.otpSendIp, limits.otpSendPhone);
+  app.use('/api/auth/otp/verify', limits.otpLogin, limits.otpVerifyPhone);
   app.use('/api/auth', authRouter);
 
   // Realtime Server-Sent Events (SSE) stream (Authenticated via query token or Bearer header)
