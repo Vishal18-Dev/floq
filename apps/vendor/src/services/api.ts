@@ -241,7 +241,20 @@ class NativeApiClient {
     return session;
   }
 
-  /** Log in with a verified Firebase OTP token. Throws with code
+  /** SMS a 6-digit login code to a 10-digit mobile number. */
+  public async sendOtp(phone: string): Promise<void> {
+    await this.request('/auth/otp/send', { method: 'POST', body: JSON.stringify({ phone }), timeoutMs: 30000 });
+  }
+
+  /** Check the SMS code; returns a short-lived token for loginWithFirebase / signup / acceptInvite. */
+  public async verifyOtp(phone: string, code: string): Promise<string> {
+    const r: { idToken: string } = await this.request('/auth/otp/verify', {
+      method: 'POST', body: JSON.stringify({ phone, code }), timeoutMs: 30000,
+    });
+    return r.idToken;
+  }
+
+  /** Log in with a verified OTP token (ours, or Firebase's from older builds). Throws with code
    *  'NEEDS_ONBOARDING' (status 404) when the number has no account yet. */
   public async loginWithFirebase(idToken: string): Promise<UserSession> {
     const session: UserSession = await this.request('/auth/firebase', {

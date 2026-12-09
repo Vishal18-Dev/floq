@@ -5,6 +5,7 @@ import { PinLoginSchema } from '@floq/validation';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth';
 import { queryOne } from '../../db';
 import { deleteAccount } from '../../services/accountService';
+import { sendCode, verifyCode, OtpError } from '../../services/smsOtp';
 
 const router = Router();
 
@@ -38,6 +39,34 @@ router.post('/firebase', async (req, res, next) => {
   } catch (err: any) {
     next(err);
   }
+});
+
+const tenDigits = (v: unknown) => {
+  const d = String(v || '').replace(/\D/g, '').slice(-10);
+  return /^[6-9]\d{9}$/.test(d) ? d : null;
+};
+const otpFail = (res: Response, e: any, next: (e: any) => void) =>
+  e instanceof OtpError ? res.status(e.status).json({ error: e.code, message: e.message }) : next(e);
+
+// POST /api/auth/otp/send — SMS a 6-digit code to { phone } (10-digit Indian mobile).
+router.post('/otp/send', async (req, res, next) => {
+  const phone = tenDigits(req.body?.phone);
+  if (!phone) return void res.status(400).json({ error: 'INVALID_PHONE', message: 'That mobile number doesn’t look right. Check the 10 digits.' });
+  try {
+    await sendCode(phone);
+    res.json({ sent: true });
+  } catch (e) { otpFail(res, e, next); }
+});
+
+// POST /api/auth/otp/verify — { phone, code } -> { idToken }, a 15-minute proof
+// accepted wherever a Firebase ID token is (auth/firebase, signup, invites).
+router.post('/otp/verify', async (req, res, next) => {
+  const phone = tenDigits(req.body?.phone);
+  const code = String(req.body?.code || '');
+  if (!phone || !/^\d{4,6}$/.test(code)) return void res.status(400).json({ error: 'INVALID_INPUT', message: 'Enter all 6 digits.' });
+  try {
+    res.json({ idToken: await verifyCode(phone, code) });
+  } catch (e) { otpFail(res, e, next); }
 });
 
 // POST /api/auth/login — phone + fixed PIN
