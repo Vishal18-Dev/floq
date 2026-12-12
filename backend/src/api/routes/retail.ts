@@ -1,8 +1,8 @@
 import { Router, Response } from 'express';
-import { businessDate as istBusinessDate } from '@floq/utils';
 import { AuthenticatedRequest, requireRole } from '../middleware/auth';
 import { query, queryOne, execute } from '../../db';
 import crypto from 'crypto';
+import { applyPayment } from '../../services/billService';
 
 const router = Router();
 
@@ -79,25 +79,8 @@ router.post('/customers/:id/paid', requireRole('OWNER', 'MANAGER'), async (req: 
       res.status(404).json({ error: 'Customer not found' });
       return;
     }
-    const owes = Number(cust.owes);
-    const amount = req.body?.amount != null ? Math.min(Number(req.body.amount), owes) : owes;
-    if (amount <= 0) {
-      res.json({ customer: mapCustomer(cust) });
-      return;
-    }
-    const now = new Date().toISOString();
-    const businessDate = istBusinessDate();
-    await query(
-      `INSERT INTO dues_entries (id, store_id, customer_id, kind, amount, note, business_date, created_at)
-       VALUES ($1, $2, $3, 'PAYMENT', $4, $5, $6, $7)`,
-      [crypto.randomUUID(), req.storeId, cust.id, -amount, req.body?.note || null, businessDate, now]
-    );
-    const newOwes = owes - amount;
-    await execute(
-      'UPDATE credit_customers SET owes = $1, oldest_due_at = $2 WHERE id = $3',
-      [newOwes, newOwes <= 0 ? null : cust.oldest_due_at, cust.id]
-    );
-    const updated = await queryOne('SELECT * FROM credit_customers WHERE id = $1', [cust.id]);
+    const amount = req.body?.amount != null ? Number(req.body.amount) : null;
+    const updated = await applyPayment(req.storeId!, cust.id, amount, { note: req.body?.note });
     res.json({ customer: mapCustomer(updated) });
   } catch (err) {
     next(err);

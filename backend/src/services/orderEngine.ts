@@ -13,6 +13,7 @@ import { queueEngine } from './queueEngine';
 import { realtimeService } from './realtimeService';
 import { auditLogger } from './auditLogger';
 import { HttpError } from '../api/middleware/errorHandler';
+import { nextBillNumber } from './billService';
 
 export interface CreateOrderParams {
   id?: string;
@@ -224,14 +225,9 @@ export class OrderEngine {
         ticketNumber = ticketRes.ticketNumber;
       }
 
-      // 5b. Shop orders get a sequential invoice number (FL-0231 ...).
-      let invoiceNumber: string | null = null;
-      if (params.isWholesale) {
-        const srow = await client.query('SELECT last_invoice_number FROM stores WHERE id = $1', [params.storeId]);
-        const nextNo = Number(srow.rows?.[0]?.last_invoice_number ?? 230) + 1;
-        await client.query('UPDATE stores SET last_invoice_number = $1 WHERE id = $2', [nextNo, params.storeId]);
-        invoiceNumber = 'FL-0' + nextNo;
-      }
+      // 5b. Shop orders get the next bill number up front; counter sales get
+      // one only when a bill is shared (billService.ensureBillNumber).
+      const invoiceNumber: string | null = params.isWholesale ? await nextBillNumber(client, params.storeId) : null;
 
       // 6. Insert Order
       await client.query(

@@ -25,6 +25,8 @@ import subscriptionRouter from './api/routes/subscription';
 import retailRouter from './api/routes/retail';
 import teamRouter from './api/routes/team';
 import invitesRouter from './api/routes/invites';
+import billsRouter from './api/routes/bills';
+import billPagesRouter from './api/routes/billPages';
 
 export function createServer() {
   const app = express();
@@ -110,6 +112,9 @@ export function createServer() {
   // Invite lookup + accept is public: the invitee has no session yet, and the
   // accept is gated by an OTP on the invited number.
   app.use('/api/invites', limits.invites, invitesRouter);
+  // Bill / estimate / statement pages customers open from a shared link.
+  app.use(['/b', '/e', '/s'], limits.publicApi);
+  app.use(billPagesRouter);
 
   // Authenticated Merchant API Routes (with Data Isolation Middleware)
   app.use('/api/stores', authMiddleware, storesRouter);
@@ -122,6 +127,7 @@ export function createServer() {
   app.use('/api/sync', authMiddleware, syncRouter);
   app.use('/api/retail', authMiddleware, retailRouter);
   app.use('/api/team', authMiddleware, teamRouter);
+  app.use('/api/bills', authMiddleware, billsRouter);
 
   // Central Error Handler
   app.use(errorHandler);

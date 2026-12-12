@@ -75,7 +75,7 @@ describe('Retail order path — stock, credit dues and wholesale invoices', () =
       });
     expect(res.status).toBe(201);
     expect(res.body.order.isWholesale).toBe(true);
-    expect(res.body.order.invoiceNumber).toMatch(/^FL-0\d+$/);
+    expect(res.body.order.invoiceNumber).toMatch(/^\d+$/);
     expect(res.body.order.total).toBe(280 * 12); // wholesale price, not 320
   });
 

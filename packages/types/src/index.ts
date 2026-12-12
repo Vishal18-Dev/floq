@@ -353,6 +353,22 @@ export interface ServicePrefs {
   lowStockDays?: number;
   /** Retail: credit is overdue after this many days (default 30). */
   creditTermDays?: number;
+  /** How shared bills look (bill layout screen). */
+  bill?: BillLayout;
+}
+
+/** Bill layout: paper width, label language and the optional parts. */
+export interface BillLayout {
+  /** 'phone' = A4/phone PDF; '80' / '58' = thermal roll width in mm. */
+  paper?: 'phone' | '80' | '58';
+  lang?: 'en' | 'hi' | 'both';
+  showLogo?: boolean;
+  showQr?: boolean;
+  /** "Made with floq" line; only the yearly plan may turn it off. */
+  floqLine?: boolean;
+  thanks?: string;
+  /** Set once the owner has saved a layout (setup checklist). */
+  saved?: boolean;
 }
 
 export type StaffInviteRole = 'MANAGER' | 'STAFF';

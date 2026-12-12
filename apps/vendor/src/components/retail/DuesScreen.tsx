@@ -6,13 +6,15 @@ import { useT } from '../../i18n';
 import { INR, customerDays, isOverdue, retailPrefs } from '../../services/retail';
 import { useCustomersStore } from '../../store/useCustomersStore';
 import { EmptyState, HeroCard } from '../common/ui';
+import { StatementSheet } from '../bills/BillsScreens';
 
-export function DuesScreen({ customers, storeName }: { customers: CreditCustomer[]; storeName: string }) {
+export function DuesScreen({ customers, storeName, onOpenBills }: { customers: CreditCustomer[]; storeName: string; onOpenBills?: () => void }) {
   const { t } = useT();
   const markPaid = useCustomersStore((s) => s.markPaid);
   const [openId, setOpenId] = useState<string | null>(null);
   const [remind, setRemind] = useState<CreditCustomer | null>(null);
   const [adding, setAdding] = useState(false);
+  const [statement, setStatement] = useState<CreditCustomer | null>(null);
 
   const owing = customers.filter((c) => c.owes > 0);
   const overdue = owing.filter(isOverdue).sort((a, b) => b.owes - a.owes);
@@ -73,7 +75,14 @@ export function DuesScreen({ customers, storeName }: { customers: CreditCustomer
             </Text>
           </View>
         ) : null}
-        {addBtn}
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <View style={{ flex: 1 }}>{addBtn}</View>
+          {onOpenBills ? (
+            <TouchableOpacity style={[styles.addBtn, { flex: 1 }]} onPress={onOpenBills} activeOpacity={0.85}>
+              <Text style={styles.addText}>Bills</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
       </View>
 
       <ScrollView contentContainerStyle={{ padding: 16, gap: 8, paddingBottom: 24 }}>
@@ -109,6 +118,9 @@ export function DuesScreen({ customers, storeName }: { customers: CreditCustomer
                   <TouchableOpacity style={styles.remindBtn} onPress={() => setRemind(c)}>
                     <Text style={styles.remindText}>Remind</Text>
                   </TouchableOpacity>
+                  <TouchableOpacity style={styles.remindBtn} onPress={() => setStatement(c)}>
+                    <Text style={styles.remindText}>Statement</Text>
+                  </TouchableOpacity>
                   <TouchableOpacity style={styles.paidBtn} onPress={() => gotPaid(c)}>
                     <Text style={styles.paidText}>Got paid</Text>
                   </TouchableOpacity>
@@ -120,6 +132,7 @@ export function DuesScreen({ customers, storeName }: { customers: CreditCustomer
       </ScrollView>
 
       {addSheet}
+      {statement ? <StatementSheet customer={statement} onClose={() => setStatement(null)} /> : null}
       {remind ? <RemindSheet customer={remind} storeName={storeName} onClose={() => setRemind(null)} /> : null}
     </View>
   );

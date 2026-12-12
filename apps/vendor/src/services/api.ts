@@ -83,6 +83,27 @@ export interface SubscriptionStatus {
   collectionUpiName: string;
 }
 
+/** A row of the bills list: a numbered bill (sale) or an estimate. */
+export interface BillRow {
+  kind: 'BILL' | 'ESTIMATE';
+  id: string;
+  number: string;
+  name?: string;
+  phone?: string;
+  customerId?: string;
+  total: number;
+  due: number;
+  payMethod?: string;
+  /** Estimates: OPEN or BILLED. */
+  status?: string;
+  /** Estimates: the cart that turns it into a bill. */
+  cart?: Record<string, number>;
+  createdAt: string;
+  path: string;
+}
+
+export type BillVia = 'WHATSAPP' | 'EMAIL' | 'BOTH';
+
 export interface DayHistoryEntry {
   businessDate: string;
   closedAt: string;
@@ -443,6 +464,52 @@ class NativeApiClient {
       method: 'POST',
       body: JSON.stringify(amount != null ? { amount } : {}),
     });
+  }
+
+  // Bills — shared as links to pages the backend renders (/b, /e, /s).
+  /** Full public URL for a page path the bills API hands back. */
+  public publicUrl(path: string): string {
+    return this.baseUrl.replace(/\/api\/?$/, '') + path;
+  }
+
+  public async getBills(): Promise<{ bills: BillRow[]; nextNumber: number }> {
+    return this.request('/bills');
+  }
+
+  /** Numbers the bill on first share and remembers how this customer wants bills. */
+  public async shareBill(orderId: string, data: { name?: string; phone?: string; email?: string; via?: BillVia }): Promise<{ number: string; path: string }> {
+    return this.request(`/bills/${orderId}/share`, { method: 'POST', body: JSON.stringify(data) });
+  }
+
+  public async getBillContact(phone: string): Promise<{ contact: { name?: string; email?: string; via?: BillVia } | null }> {
+    return this.request(`/bills/contacts/${encodeURIComponent(phone)}`);
+  }
+
+  public async recordBillPayment(orderId: string, amount: number, method: 'UPI' | 'CASH' | 'BANK'): Promise<{ due: number; customerOwes: number }> {
+    return this.request(`/bills/${orderId}/payments`, { method: 'POST', body: JSON.stringify({ amount, method }) });
+  }
+
+  public async createEstimate(data: {
+    lines: { name: string; qty: string; rate?: number; amount: number }[];
+    cart?: Record<string, number>;
+    total: number;
+    customerName?: string;
+    customerPhone?: string;
+  }): Promise<{ id: string; number: string; path: string }> {
+    return this.request('/bills/estimates', { method: 'POST', body: JSON.stringify(data) });
+  }
+
+  public async markEstimateBilled(id: string, orderId: string): Promise<{ success: boolean }> {
+    return this.request(`/bills/estimates/${id}/converted`, { method: 'POST', body: JSON.stringify({ orderId }) });
+  }
+
+  /** period: 'YYYY-MM' for a month, or 'unpaid' for every unpaid bill. */
+  public async statementLink(customerId: string, period: string): Promise<{ path: string }> {
+    return this.request('/bills/statements', { method: 'POST', body: JSON.stringify({ customerId, period }) });
+  }
+
+  public async setBillNumbering(next: number): Promise<{ nextNumber: number }> {
+    return this.request('/bills/numbering', { method: 'PUT', body: JSON.stringify({ next }) });
   }
 
   /** Add a product with one pack (or a loose good). */

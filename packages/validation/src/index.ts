@@ -187,6 +187,17 @@ export const ServicePrefsSchema = z.object({
   lowStockDays: z.number().int().min(2).max(14).optional(),
   /** Retail: credit is overdue after this many days. */
   creditTermDays: z.union([z.literal(7), z.literal(15), z.literal(30)]).optional(),
+  bill: z
+    .object({
+      paper: z.enum(['phone', '80', '58']).optional(),
+      lang: z.enum(['en', 'hi', 'both']).optional(),
+      showLogo: z.boolean().optional(),
+      showQr: z.boolean().optional(),
+      floqLine: z.boolean().optional(),
+      thanks: str().max(80).optional(),
+      saved: z.boolean().optional(),
+    })
+    .optional(),
 });
 export type ServicePrefsInput = z.input<typeof ServicePrefsSchema>;
 
