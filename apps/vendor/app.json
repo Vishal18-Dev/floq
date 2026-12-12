@@ -12,7 +12,7 @@
         "backgroundColor": "#FFB42E"
       },
       "package": "in.floq.merchant",
-      "versionCode": 7,
+      "versionCode": 8,
       "permissions": [
         "VIBRATE",
         "INTERNET",
