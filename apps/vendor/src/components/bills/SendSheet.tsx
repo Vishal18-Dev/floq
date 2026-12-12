@@ -3,10 +3,12 @@ import { View, Text, TextInput, TouchableOpacity, StyleSheet, Linking, Alert, Sc
 import { palette, fonts } from '../../theme';
 import { api, BillVia } from '../../services/api';
 import { INR } from '../../services/retail';
+import { useStoreStore } from '../../store/useStoreStore';
+import { pdfSupported, makeBillPdf, sharePdf, emailPdf } from '../../services/billPdf';
 
-// Design 6a. A bill, estimate or statement goes out as a link to a page the
-// customer can open, print or save as PDF. It leaves from the shop's own
-// WhatsApp or mail app, so there is nothing to connect.
+// Design 6a. A bill, estimate or statement goes out as a PDF file from the
+// shop's own WhatsApp or mail app, so there is nothing to connect. On an older
+// APK without the PDF modules it goes as a link to the same page instead.
 
 const digits = (p?: string) => (p || '').replace(/\D/g, '').slice(-10);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -68,7 +70,9 @@ export function SendSheet({
   const [email, setEmail] = useState('');
   const [name, setName] = useState(defaultName || '');
   const [busy, setBusy] = useState(false);
-  const [emailNext, setEmailNext] = useState<{ subject: string; body: string } | null>(null);
+  const [emailNext, setEmailNext] = useState<{ subject: string; body: string; file?: string } | null>(null);
+  const shop = useStoreStore((x) => x.store?.name) || 'floq';
+  const pdf = pdfSupported();
   const looked = useRef('');
 
   // Fill in what we remember about this number (name, email, how they want it).
@@ -109,10 +113,20 @@ export function SendSheet({
     setBusy(true);
     try {
       const r = await link();
+      // Both: WhatsApp goes first; the email goes when they come back.
+      if (pdf) {
+        const file = await makeBillPdf(r.url, r.label);
+        const subject = `${r.label} from ${shop}`;
+        const body = `Hello${name.trim() ? ` ${name.trim()}` : ''},\n\n${r.label} for ${INR(amount)} is attached as a PDF.\n\nThank you,\n${shop}`;
+        if (wantsWa) await sharePdf(file, 'Send on WhatsApp');
+        if (via === 'EMAIL') await emailPdf(file, email.trim(), subject, body);
+        if (via === 'BOTH') setEmailNext({ subject, body, file });
+        else onClose();
+        return;
+      }
       const text = message(r.label, r.url);
       if (wantsWa) await openWhatsApp(d, text);
       if (via === 'EMAIL') await openEmail(email.trim(), r.label, text);
-      // Both: WhatsApp opens first; the email goes when they come back.
       if (via === 'BOTH') setEmailNext({ subject: r.label, body: text });
       else onClose();
     } catch (e: any) {
@@ -137,8 +151,15 @@ export function SendSheet({
 
           {emailNext ? (
             <>
-              <Text style={s.note}>WhatsApp is done. Now send the same link by email.</Text>
-              <TouchableOpacity style={s.primary} onPress={() => { openEmail(email.trim(), emailNext.subject, emailNext.body); onClose(); }}>
+              <Text style={s.note}>WhatsApp is done. Now send the same {emailNext.file ? 'PDF' : 'link'} by email.</Text>
+              <TouchableOpacity
+                style={s.primary}
+                onPress={() => {
+                  if (emailNext.file) emailPdf(emailNext.file, email.trim(), emailNext.subject, emailNext.body).catch(() => {});
+                  else openEmail(email.trim(), emailNext.subject, emailNext.body);
+                  onClose();
+                }}
+              >
                 <Text style={s.primaryText}>Send the email</Text>
               </TouchableOpacity>
               <TouchableOpacity style={s.ghost} onPress={onClose}><Text style={s.ghostText}>Skip the email</Text></TouchableOpacity>
@@ -172,7 +193,13 @@ export function SendSheet({
                   <Text style={s.primaryText}>{busy ? '…' : 'Send'}</Text>
                 </TouchableOpacity>
               </View>
-              <Text style={s.note}>The customer gets a link to a one-page bill they can print or save as PDF.</Text>
+              <Text style={s.note}>
+                {pdf
+                  ? wantsWa
+                    ? 'floq makes a PDF. Pick WhatsApp, then the customer’s chat.'
+                    : 'floq makes a PDF and attaches it to the email.'
+                  : 'The customer gets a link to a one-page bill they can print or save as PDF. Update the app to send a PDF file.'}
+              </Text>
             </>
           )}
         </ScrollView>
