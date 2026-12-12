@@ -3,6 +3,7 @@ import {
   View, Text, TextInput, TouchableOpacity, ScrollView, SafeAreaView, StyleSheet, ActivityIndicator, Linking, Image,
 } from 'react-native';
 import { useAuthStore, NeedsOnboardingError } from '../../store/useAuthStore';
+import { sendOtp, confirmOtp, onAutoVerified, OtpConfirmation } from '../../services/firebaseOtp';
 import { api } from '../../services/api';
 import { palette, fonts, borders, shadow } from '../../theme';
 import { HeroCard } from '../common/ui';
@@ -61,6 +62,7 @@ export function OnboardingFlow() {
   const { loginWithOtp, completeOnboarding } = useAuthStore();
   const [s, setS] = useState<S>(INIT);
   const ref = useRef(s); ref.current = s;
+  const confRef = useRef<OtpConfirmation | null>(null);
   const sessionRef = useRef<any>(null);
   const scroller = useRef<ScrollView>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -79,6 +81,17 @@ export function OnboardingFlow() {
     const t = setTimeout(() => set({ resendIn: Math.max(0, ref.current.resendIn - 1) }), 1000);
     return () => clearTimeout(t);
   }, [s.step, s.resendIn]);
+
+  // Android may verify the number without sending an SMS; carry on when it does.
+  // Skipped while busy so a typed code that's being confirmed isn't handled twice.
+  useEffect(() => {
+    if (s.step !== 'otp') return;
+    return onAutoVerified(s.phone, (idToken) => {
+      if (ref.current.step !== 'otp' || ref.current.busy) return;
+      set({ busy: true, error: null });
+      finishOtp(idToken);
+    });
+  }, [s.step, s.phone]);
 
   // Look up an invite as soon as a 6-char code is entered, so the join screen
   // can preview the store before asking for a number.
@@ -233,7 +246,7 @@ export function OnboardingFlow() {
         }
         set({ busy: true, error: null });
         try {
-          await api.sendOtp(st.phone);
+          confRef.current = await sendOtp(st.phone);
           set({ busy: false });
           return go('otp', { otp: '', resendIn: 30 });
         } catch (e: any) {
@@ -243,12 +256,13 @@ export function OnboardingFlow() {
 
       case 'otp': {
         if (st.otp.length < 6) return fail('Enter all 6 digits.');
+        if (!confRef.current) return fail('Something went wrong. Go back and request a new code.');
         set({ busy: true, error: null });
         let idToken: string;
         try {
-          idToken = await api.verifyOtp(st.phone, st.otp);
+          idToken = await confirmOtp(confRef.current, st.otp);
         } catch (e: any) {
-          return set({ busy: false, otp: '', error: e?.message || 'That code is wrong. Check it and try again.' });
+          return set({ busy: false, otp: '', error: 'That code is wrong. Check it and try again.' });
         }
         return finishOtp(idToken);
       }
@@ -477,7 +491,7 @@ export function OnboardingFlow() {
 
         {s.step === 'welcome' && <Welcome s={s} set={set} />}
         {s.step === 'phone' && <PhoneStep s={s} set={set} />}
-        {s.step === 'otp' && <OtpStep s={s} set={set} onResend={async () => { try { await api.sendOtp(ref.current.phone); set({ resendIn: 30 }); flash('New code sent by SMS'); } catch (e: any) { flash(e?.message || 'Could not resend. Check your connection.'); } }} onChangeNumber={() => go('phone', { otp: '' })} />}
+        {s.step === 'otp' && <OtpStep s={s} set={set} onResend={async () => { try { confRef.current = await sendOtp(ref.current.phone); set({ resendIn: 30 }); flash('New code sent by SMS'); } catch { flash('Could not resend. Check your connection.'); } }} onChangeNumber={() => go('phone', { otp: '' })} />}
         {s.step === 'profile' && <ProfileStep s={s} set={set} />}
         {s.step === 'type' && <TypeStep s={s} pickType={pickType} openBoth={() => set({ dialog: 'both' })} />}
         {s.step === 'join_code' && <JoinStep s={s} set={set} />}
