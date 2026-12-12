@@ -19,6 +19,7 @@ import { OnboardingFlow } from './components/auth/OnboardingFlow';
 import { LockScreen } from './components/auth/LockScreen';
 import { SetUnlockPinScreen } from './components/auth/SetUnlockPinScreen';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { BillsScreen, BillSetupScreen, BillLayoutScreen } from './components/bills/BillsScreens';
 
 import { api, SubscriptionStatus } from './services/api';
 import { useT } from './i18n';
@@ -63,6 +64,9 @@ export default function App() {
   const [pendingSync, setPendingSync] = useState(0);
   const [itemsOpen, setItemsOpen] = useState(false);
   const [showSubscribe, setShowSubscribe] = useState(false);
+  // Bills screens open over the current tab; an estimate can be turned into a bill on Sell.
+  const [billsView, setBillsView] = useState<null | 'bills' | 'setup' | 'layout'>(null);
+  const [estimateToBill, setEstimateToBill] = useState<{ id: string; cart: Record<string, number> } | null>(null);
 
   const mode = store?.mode || 'FOOD';
   const isFood = mode === 'FOOD';
@@ -325,6 +329,8 @@ export default function App() {
                 settings={settings}
                 customers={customers}
                 onCharge={createRetailSale}
+                estimate={estimateToBill}
+                onEstimateUsed={() => setEstimateToBill(null)}
               />
             ) : (
               <SellScreen
@@ -340,7 +346,7 @@ export default function App() {
           {activeTab === 'QUEUE' && isFood && (
             <LiveQueueScreen orders={orders} typicalPrepMinutes={settings?.typicalPrepTimeMinutes || 6} onAdvance={advanceStatus} />
           )}
-          {activeTab === 'DUES' && !isFood && <DuesScreen customers={customers} storeName={store?.name || 'floq'} />}
+          {activeTab === 'DUES' && !isFood && <DuesScreen customers={customers} storeName={store?.name || 'floq'} onOpenBills={() => setBillsView('bills')} />}
           {activeTab === 'STOCK' && !isFood && (
             <StockScreen products={products} categories={categories} onReload={loadCatalog} />
           )}
@@ -362,10 +368,21 @@ export default function App() {
               onManageSubscription={() => setShowSubscribe(true)}
               onLogout={logout}
               onBack={() => setActiveTab('SELL')}
+              onBills={(v) => setBillsView(v)}
             />
           )}
           </>
           )}
+          {billsView === 'bills' ? (
+            <BillsScreen
+              onBack={() => setBillsView(null)}
+              onMakeBill={(e) => { setEstimateToBill({ ...e }); setBillsView(null); setActiveTab('SELL'); }}
+            />
+          ) : null}
+          {billsView === 'setup' ? (
+            <BillSetupScreen onBack={() => setBillsView(null)} onLayout={() => setBillsView('layout')} onBills={() => setBillsView('bills')} />
+          ) : null}
+          {billsView === 'layout' ? <BillLayoutScreen onBack={() => setBillsView('setup')} /> : null}
         </View>
 
         {activeTab !== 'SETTINGS' && (

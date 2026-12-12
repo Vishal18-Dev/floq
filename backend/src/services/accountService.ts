@@ -2,6 +2,8 @@ import { transaction } from '../db';
 
 // Tables keyed by store_id, children before parents (production FKs don't cascade).
 const STORE_TABLES = [
+  'bill_contacts',
+  'estimates',
   'dues_entries',
   'credit_customers',
   'product_packs',

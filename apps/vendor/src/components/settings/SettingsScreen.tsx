@@ -39,7 +39,7 @@ function subDetail(s: SubscriptionStatus): string {
   return 'Subscribe to keep making sales';
 }
 
-export function SettingsScreen({ onManageItems, onManageSubscription, onLogout, onBack }: { onManageItems: () => void; onManageSubscription: () => void; onLogout: () => void; onBack: () => void }) {
+export function SettingsScreen({ onManageItems, onManageSubscription, onLogout, onBack, onBills }: { onManageItems: () => void; onManageSubscription: () => void; onLogout: () => void; onBack: () => void; onBills: (view: 'bills' | 'setup' | 'layout') => void }) {
   const store = useStoreStore((s) => s.store);
   const settings = useStoreStore((s) => s.settings);
   const subscription = useStoreStore((s) => s.subscription);
@@ -174,6 +174,15 @@ export function SettingsScreen({ onManageItems, onManageSubscription, onLogout, 
                 </View>
               </>
             ) : null}
+          </Section>
+        ) : null}
+
+        {/* Bills (retail) */}
+        {retail ? (
+          <Section label="BILLS">
+            <NavRow first title="Get ready to send bills" sub={settings?.servicePrefs?.bill?.saved ? 'Shop details, UPI, layout and bill numbers' : 'A short checklist, about 2 minutes'} onPress={() => onBills('setup')} />
+            <NavRow title="Bill layout" sub="Paper size, logo, UPI QR, language" onPress={() => onBills('layout')} />
+            <NavRow title="Bills and estimates" sub="Status, resend, record a payment" onPress={() => onBills('bills')} />
           </Section>
         ) : null}
 

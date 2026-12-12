@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
 import { Product, Category, StoreSettings, CreditCustomer, Order } from '@floq/types';
 import { palette, fonts } from '../../theme';
@@ -6,6 +6,9 @@ import { useT } from '../../i18n';
 import { HapticFeedback } from '../../services/haptics';
 import { UpiQr } from '../sell/UpiQr';
 import { AddCustomerSheet } from './DuesScreen';
+import { SendSheet } from '../bills/SendSheet';
+import { api } from '../../services/api';
+import { useStoreStore } from '../../store/useStoreStore';
 import {
   INR,
   fmtG,
@@ -26,9 +29,11 @@ import {
 // merchant wants to tune it.
 
 
-type Flow = null | 'pay' | 'cash' | 'upi' | 'credit' | 'done';
+type Flow = null | 'pay' | 'cash' | 'upi' | 'credit' | 'estimate' | 'done';
 
 interface Receipt {
+  orderId: string;
+  phone?: string;
   total: number;
   method: 'CASH' | 'UPI' | 'CREDIT';
   customerName?: string;
@@ -42,12 +47,17 @@ export function CounterBill({
   settings,
   customers,
   onCharge,
+  estimate,
+  onEstimateUsed,
 }: {
   products: Product[];
   categories: Category[];
   settings: StoreSettings | null;
   customers: CreditCustomer[];
   onCharge: (charge: RetailCharge) => Promise<Order>;
+  /** An estimate being turned into this bill (from the bills list). */
+  estimate?: { id: string; cart: Cart } | null;
+  onEstimateUsed?: () => void;
 }) {
   const { bi, t, localFont } = useT();
   const [search, setSearch] = useState('');
@@ -58,6 +68,11 @@ export function CounterBill({
   const [tender, setTender] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [last, setLast] = useState<Receipt | null>(null);
+
+  // Load an estimate's items into the bill.
+  useEffect(() => {
+    if (estimate) { setCart(estimate.cart); setFlow(null); }
+  }, [estimate]);
 
   const lines = useMemo(() => cartLines(products, cart), [products, cart]);
   const total = cartTotal(lines);
@@ -94,8 +109,14 @@ export function CounterBill({
         creditCustomerId: customer?.id,
         cashTendered: method === 'CASH' && tender ? tender : undefined,
       };
-      await onCharge(charge);
+      const order = await onCharge(charge);
+      if (estimate) {
+        api.markEstimateBilled(estimate.id, order.id).catch(() => {});
+        onEstimateUsed?.();
+      }
       setLast({
+        orderId: order.id,
+        phone: customer?.phone,
         total,
         method,
         customerName: customer?.name,
@@ -209,7 +230,7 @@ export function CounterBill({
         )}
         <View style={{ flexDirection: 'row', gap: 8 }}>
           {count > 0 ? (
-            <TouchableOpacity style={styles.clearBtn} onPress={() => setCart({})}>
+            <TouchableOpacity style={styles.clearBtn} onPress={() => { setCart({}); if (estimate) onEstimateUsed?.(); }}>
               <Text style={styles.clearText}>Clear</Text>
             </TouchableOpacity>
           ) : null}
@@ -247,8 +268,13 @@ export function CounterBill({
           onCash={() => { setTender(null); setFlow('cash'); }}
           onUpi={() => setFlow('upi')}
           onCredit={() => setFlow('credit')}
+          onEstimate={() => setFlow('estimate')}
           onCancel={() => setFlow(null)}
         />
+      ) : null}
+
+      {flow === 'estimate' ? (
+        <EstimateSend cart={cart} lines={lines} total={total} onClose={() => setFlow(null)} />
       ) : null}
 
       {flow === 'cash' ? (
@@ -389,6 +415,7 @@ function PaySheet({
   onCash,
   onUpi,
   onCredit,
+  onEstimate,
   onCancel,
 }: {
   total: number;
@@ -397,6 +424,7 @@ function PaySheet({
   onCash: () => void;
   onUpi: () => void;
   onCredit: () => void;
+  onEstimate: () => void;
   onCancel: () => void;
 }) {
   return (
@@ -409,6 +437,7 @@ function PaySheet({
         <TouchableOpacity style={styles.payOption} onPress={onCash}><Text style={styles.payOptionText}>Cash</Text></TouchableOpacity>
         <TouchableOpacity style={styles.payOption} onPress={onUpi}><Text style={styles.payOptionText}>UPI QR</Text></TouchableOpacity>
         {showCredit ? <TouchableOpacity style={styles.payOption} onPress={onCredit}><Text style={styles.payOptionText}>On credit</Text></TouchableOpacity> : null}
+        <TouchableOpacity style={styles.payBack} onPress={onEstimate}><Text style={styles.payBackText}>Send as estimate instead</Text></TouchableOpacity>
         <TouchableOpacity style={styles.payBack} onPress={onCancel}><Text style={styles.payBackText}>Back</Text></TouchableOpacity>
       </View>
     </View>
@@ -543,8 +572,37 @@ function CreditScreen({
   );
 }
 
+/* ---------- Estimate (quote): saved once, then shared ---------- */
+function EstimateSend({ cart, lines, total, onClose }: { cart: Cart; lines: ReturnType<typeof cartLines>; total: number; onClose: () => void }) {
+  const shop = useStoreStore((st) => st.store?.name) || 'floq';
+  const saved = useRef<Promise<{ url: string; label: string }> | null>(null);
+  return (
+    <SendSheet
+      title="Send the estimate"
+      heading={`Estimate · ${lines.length} ${lines.length === 1 ? 'line' : 'lines'}`}
+      amount={total}
+      makeLink={(c) =>
+        (saved.current ??= api
+          .createEstimate({
+            lines: lines.map((l) => ({ name: l.label, qty: l.qtyLabel.replace('×', ''), rate: l.entry.loose ? l.entry.product.perKg : l.entry.pack?.price, amount: l.amount })),
+            cart,
+            total,
+            customerName: c.name,
+            customerPhone: c.phone,
+          })
+          .then((r) => ({ url: api.publicUrl(r.path), label: `Estimate ${r.number}` }))
+          .catch((e) => { saved.current = null; throw e; }))
+      }
+      message={(label, url) => `${shop}: ${label} for ${INR(total)}. See it here: ${url}`}
+      onClose={onClose}
+    />
+  );
+}
+
 /* ---------- Done receipt ---------- */
 function DoneScreen({ receipt, onNewBill }: { receipt: Receipt; onNewBill: () => void }) {
+  const shop = useStoreStore((st) => st.store?.name) || 'floq';
+  const [sending, setSending] = useState(false);
   const chip =
     receipt.method === 'CREDIT'
       ? `On credit · ${receipt.customerName}`
@@ -564,15 +622,31 @@ function DoneScreen({ receipt, onNewBill }: { receipt: Receipt; onNewBill: () =>
         ))}
       </View>
       <Text style={styles.doneNote}>
-        {receipt.method === 'CREDIT'
-          ? `${receipt.customerName} now owes more. The bill went to them on WhatsApp.`
-          : 'Stock is updated.'}
+        {receipt.method === 'CREDIT' ? `${receipt.customerName} now owes more. Stock is updated.` : 'Stock is updated.'}
       </Text>
-      <View style={{ marginTop: 'auto' }}>
+      <View style={{ marginTop: 'auto', gap: 8 }}>
+        <TouchableOpacity style={styles.sendBillBtn} onPress={() => setSending(true)}>
+          <Text style={styles.sendBillText}>Send bill</Text>
+        </TouchableOpacity>
         <TouchableOpacity style={styles.newBillBtn} onPress={onNewBill}>
           <Text style={styles.newBillText}>New bill</Text>
         </TouchableOpacity>
       </View>
+      {sending ? (
+        <SendSheet
+          title="Send the bill"
+          heading={chip}
+          amount={receipt.total}
+          defaultPhone={receipt.phone}
+          defaultName={receipt.customerName}
+          makeLink={async (c) => {
+            const r = await api.shareBill(receipt.orderId, c);
+            return { url: api.publicUrl(r.path), label: `Bill ${r.number}` };
+          }}
+          message={(label, url) => `${shop}: ${label} for ${INR(receipt.total)}. See or save your bill: ${url}`}
+          onClose={() => setSending(false)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -684,6 +758,8 @@ const styles = StyleSheet.create({
   doneLineQty: { width: 56, fontFamily: fonts.semibold, fontSize: 16, color: palette.ink },
   doneLineLabel: { flex: 1, fontFamily: fonts.body, fontSize: 16, color: palette.ink },
   doneLineAmt: { fontFamily: fonts.semibold, fontSize: 16, color: palette.ink },
+  sendBillBtn: { borderRadius: 14, minHeight: 60, backgroundColor: palette.ink, alignItems: 'center', justifyContent: 'center' },
+  sendBillText: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 19, color: palette.bg },
   doneNote: { fontFamily: fonts.body, fontSize: 16, color: palette.neutral[600], lineHeight: 24 },
   newBillBtn: { borderRadius: 14, minHeight: 64, backgroundColor: palette.highlight, alignItems: 'center', justifyContent: 'center' },
   newBillText: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 20, color: palette.onHighlight },

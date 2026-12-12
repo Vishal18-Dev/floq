@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Product, Category, StoreSettings, CreditCustomer, Order } from '@floq/types';
 import { palette, fonts } from '../../theme';
@@ -19,8 +19,11 @@ export function RetailSellScreen(props: {
   settings: StoreSettings | null;
   customers: CreditCustomer[];
   onCharge: (charge: RetailCharge) => Promise<Order>;
+  estimate?: { id: string; cart: Record<string, number> } | null;
+  onEstimateUsed?: () => void;
 }) {
   const [mode, setMode] = useState<Mode>('walkin');
+  useEffect(() => { if (props.estimate) setMode('walkin'); }, [props.estimate]);
 
   return (
     <View style={styles.wrap}>
@@ -42,6 +45,8 @@ export function RetailSellScreen(props: {
           settings={props.settings}
           customers={props.customers}
           onCharge={props.onCharge}
+          estimate={props.estimate}
+          onEstimateUsed={props.onEstimateUsed}
         />
       ) : (
         <ShopOrder products={props.products} customers={props.customers} onCharge={props.onCharge} />

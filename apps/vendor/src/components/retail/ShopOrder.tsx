@@ -3,6 +3,9 @@ import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-nati
 import { Product, CreditCustomer, Order } from '@floq/types';
 import { palette, fonts } from '../../theme';
 import { INR, entries, cartLines, cartTotal, Cart, RetailCharge } from '../../services/retail';
+import { SendSheet } from '../bills/SendSheet';
+import { api } from '../../services/api';
+import { useStoreStore } from '../../store/useStoreStore';
 
 // ponytail: fixed 15-day wholesale credit term for the beta; make it a store
 // setting if merchants want 7/15/30 like the design's enum.
@@ -27,7 +30,9 @@ export function ShopOrder({
   const [cases, setCases] = useState<Record<string, number>>({}); // packKey -> cases
   const [terms, setTerms] = useState<Terms>('credit');
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<{ invoice: string; cust: string; total: number; credit: boolean } | null>(null);
+  const [done, setDone] = useState<{ orderId: string; invoice: string; cust: string; phone?: string; total: number; credit: boolean } | null>(null);
+  const [sending, setSending] = useState(false);
+  const shop = useStoreStore((st) => st.store?.name) || 'floq';
 
   const cust = shops.find((c) => c.id === custId) || null;
 
@@ -67,7 +72,7 @@ export function ShopOrder({
         isWholesale: true,
       };
       const order = await onCharge(charge);
-      setDone({ invoice: order.invoiceNumber || '—', cust: cust.name, total, credit: terms === 'credit' });
+      setDone({ orderId: order.id, invoice: order.invoiceNumber || '—', cust: cust.name, phone: cust.phone, total, credit: terms === 'credit' });
       setCases({});
     } catch (e: any) {
       alert(e?.message || 'Could not send the invoice');
@@ -78,20 +83,37 @@ export function ShopOrder({
 
   if (done) {
     return (
-      <TouchableOpacity style={styles.doneWrap} activeOpacity={1} onPress={() => setDone(null)}>
+      <View style={styles.doneWrap}>
         <Text style={styles.doneTag}>Invoice {done.invoice}</Text>
         <View style={{ marginTop: 'auto', gap: 8 }}>
           <Text style={styles.doneCust}>{done.cust}</Text>
           <Text style={styles.doneTotal}>{INR(done.total)}</Text>
           <Text style={styles.doneNote}>
-            {done.credit
-              ? `Sent on WhatsApp. Due in ${CREDIT_DAYS} days — floq will remind them.`
-              : 'Sent on WhatsApp. Marked paid.'}
+            {done.credit ? `On their account. Due in ${CREDIT_DAYS} days.` : 'Marked paid.'} Stock is already reduced.
           </Text>
-          <Text style={styles.doneNote}>Stock is already reduced.</Text>
+          <TouchableOpacity style={styles.doneSend} onPress={() => setSending(true)}>
+            <Text style={styles.doneSendText}>Send invoice</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.doneAgain} onPress={() => setDone(null)}>
+            <Text style={styles.doneTap}>Start another shop order</Text>
+          </TouchableOpacity>
         </View>
-        <Text style={styles.doneTap}>Tap to start another shop order</Text>
-      </TouchableOpacity>
+        {sending ? (
+          <SendSheet
+            title="Send the invoice"
+            heading={`Invoice ${done.invoice} · ${done.cust}`}
+            amount={done.total}
+            defaultPhone={done.phone}
+            defaultName={done.cust}
+            makeLink={async (c) => {
+              const r = await api.shareBill(done.orderId, c);
+              return { url: api.publicUrl(r.path), label: `Bill ${r.number}` };
+            }}
+            message={(label, url) => `${shop}: ${label} for ${INR(done.total)}${done.credit ? `, due in ${CREDIT_DAYS} days` : ''}. See or save it here: ${url}`}
+            onClose={() => setSending(false)}
+          />
+        ) : null}
+      </View>
     );
   }
 
@@ -235,5 +257,8 @@ const styles = StyleSheet.create({
   doneCust: { fontFamily: fonts.semibold, fontSize: 20, color: palette.ink },
   doneTotal: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 56, color: palette.ink, letterSpacing: -1.5 },
   doneNote: { fontFamily: fonts.body, fontSize: 16, color: palette.ink, lineHeight: 22 },
-  doneTap: { marginTop: 'auto', fontFamily: fonts.body, fontSize: 14, color: palette.ink, opacity: 0.8 },
+  doneSend: { borderRadius: 14, minHeight: 60, backgroundColor: palette.ink, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
+  doneSendText: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 19, color: palette.highlight },
+  doneAgain: { minHeight: 48, justifyContent: 'center' },
+  doneTap: { fontFamily: fonts.body, fontSize: 14, color: palette.ink, opacity: 0.8 },
 });
