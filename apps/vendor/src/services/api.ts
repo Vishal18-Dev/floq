@@ -243,8 +243,11 @@ class NativeApiClient {
     } catch (e: any) {
       // fetch throws a bare TypeError ("Network request failed") offline and an
       // AbortError on timeout; give the merchant words they can act on.
-      if (e?.name === 'AbortError') throw new Error('The connection is too slow right now. Check your internet and try again.');
-      if (e instanceof TypeError) throw new Error('No internet connection. Check your network and try again.');
+      // `network` marks "the server's answer never arrived": the request may or
+      // may not have been saved, so callers can fall back to the offline queue.
+      const netErr = (msg: string) => Object.assign(new Error(msg), { network: true });
+      if (e?.name === 'AbortError') throw netErr('The connection is too slow right now. Check your internet and try again.');
+      if (e instanceof TypeError) throw netErr('No internet connection. Check your network and try again.');
       throw e;
     } finally {
       clearTimeout(timeoutId);
@@ -430,10 +433,11 @@ class NativeApiClient {
     return this.request(`/orders${query}`);
   }
 
-  public async createOrder(data: CreateOrderInput): Promise<{ order: Order }> {
+  public async createOrder(data: CreateOrderInput, opts: { timeoutMs?: number } = {}): Promise<{ order: Order }> {
     return this.request('/orders', {
       method: 'POST',
       body: JSON.stringify(data),
+      timeoutMs: opts.timeoutMs,
     });
   }
 
