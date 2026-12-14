@@ -185,17 +185,17 @@ router.post('/stock/receive', async (req: AuthenticatedRequest, res: Response, n
       if (l.packId) {
         const cur = await queryOne('SELECT stock FROM product_packs WHERE id = $1 AND store_id = $2', [l.packId, req.storeId]);
         if (!cur) continue;
-        const next = Number(cur.stock) + Math.round(Number(l.qty)); // packs are whole units; the numeric keypad allows decimals
+        const add = Math.round(Number(l.qty)); // packs are whole units; the numeric keypad allows decimals
+        // Add in SQL, so a sale on another phone at the same moment isn't overwritten.
         if (l.cost != null) {
-          await execute('UPDATE product_packs SET stock = $1, cost_price = $2 WHERE id = $3', [next, Number(l.cost), l.packId]);
+          await execute('UPDATE product_packs SET stock = stock + $1, cost_price = $2 WHERE id = $3', [add, Number(l.cost), l.packId]);
         } else {
-          await execute('UPDATE product_packs SET stock = $1 WHERE id = $2', [next, l.packId]);
+          await execute('UPDATE product_packs SET stock = stock + $1 WHERE id = $2', [add, l.packId]);
         }
       } else if (l.productId) {
         const cur = await queryOne('SELECT stock_grams FROM products WHERE id = $1 AND store_id = $2', [l.productId, req.storeId]);
         if (!cur) continue;
-        const next = Number(cur.stock_grams || 0) + Number(l.qty);
-        await execute('UPDATE products SET stock_grams = $1 WHERE id = $2', [next, l.productId]);
+        await execute('UPDATE products SET stock_grams = COALESCE(stock_grams, 0) + $1 WHERE id = $2', [Number(l.qty), l.productId]);
       }
     }
     res.json({ success: true });

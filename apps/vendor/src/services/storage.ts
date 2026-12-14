@@ -2,6 +2,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { businessDate } from '@floq/utils';
 import { Category, Order, Product, Store, StoreSettings } from '@floq/types';
 
+// Letters that are easy to call out at a counter (no I, O, Q, S, Z).
+const OFFLINE_LETTERS = 'ABCDEFGHJKLMNPRTUVWXY';
+
 export interface PendingSyncItem {
   id: string;
   storeId: string;
@@ -61,19 +64,25 @@ export class NativeStorageService {
     return raw ? JSON.parse(raw) : null;
   }
 
-  // Offline Ticket Sequence Generator (Deterministic & Customer-Visible)
+  // Offline Ticket Sequence Generator (Deterministic & Customer-Visible).
+  // Each phone gets its own letter (kept across days), so two counters that are
+  // offline together hand out K-101 and P-101, never the same token twice.
+  // ponytail: random letter, so 2 phones share one about 1 time in 21; give each
+  // phone a counter number from the server if a shop runs many phones offline.
   public static async getNextOfflineTicketNumber(): Promise<string> {
     const today = businessDate();
     const raw = await AsyncStorage.getItem(KEYS.OFFLINE_TICKET_SEQ);
     let data = raw ? JSON.parse(raw) : { date: today, seq: 100 };
+    const letter: string = data.letter || OFFLINE_LETTERS[Math.floor(Math.random() * OFFLINE_LETTERS.length)];
 
     if (data.date !== today) {
       data = { date: today, seq: 100 };
     }
 
+    data.letter = letter;
     data.seq += 1;
     await AsyncStorage.setItem(KEYS.OFFLINE_TICKET_SEQ, JSON.stringify(data));
-    return `#OFF-${data.seq}`;
+    return `#${letter}-${data.seq}`;
   }
 
   // Pending Sync Queue

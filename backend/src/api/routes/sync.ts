@@ -7,6 +7,15 @@ import { subscriptionService } from '../../services/subscriptionService';
 
 const router = Router();
 
+const SYNC_BACKDATE_MAX_MS = 7 * 24 * 3600 * 1000;
+/** The phone's sale time, if it is believable: not in the future, not over a week old. */
+function saleTime(clientTimestamp: string): string | undefined {
+  const t = Date.parse(clientTimestamp);
+  const now = Date.now();
+  if (!Number.isFinite(t) || t > now + 5 * 60 * 1000 || t < now - SYNC_BACKDATE_MAX_MS) return undefined;
+  return new Date(Math.min(t, now)).toISOString();
+}
+
 // POST /api/sync - Reconcile offline created orders and payments (Idempotent, preserves ticket numbers & clientOrderId)
 router.post('/', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
@@ -68,6 +77,7 @@ router.post('/', async (req: AuthenticatedRequest, res: Response, next) => {
           status: record.order.status || 'COMPLETED',
           ticketNumber: record.order.ticketNumber,
           actorId: req.userId || 'system_sync',
+          createdAt: saleTime(record.clientTimestamp),
         });
 
         syncedOrderIds.push(record.order.id);

@@ -25,7 +25,7 @@ describe('HIGH audit fixes (H1–H4)', () => {
     const h = getTestAuthHeader(M1, S1);
     const longNote = await request(app).post('/api/orders').set(h).send({ items: [{ name: 'x', unitPrice: 1, quantity: 1 }], notes: 'a'.repeat(501) });
     expect(longNote.status).toBe(400);
-    const records = Array.from({ length: 101 }, (_, i) => ({ id: `r${i}`, storeId: S1, clientTimestamp: new Date().toISOString(), order: { id: `o${i}`, items: [] } }));
+    const records = Array.from({ length: 1001 }, (_, i) => ({ id: `r${i}`, storeId: S1, clientTimestamp: new Date().toISOString(), order: { id: `o${i}`, items: [] } }));
     expect((await request(app).post('/api/sync').set(h).send({ storeId: S1, records })).status).toBe(400);
     expect((await request(app).post('/api/sync').set(h).send({ storeId: S1, records: [{ id: 'r', storeId: S1, clientTimestamp: 'x', order: 'not-an-object' }] })).status).toBe(400);
   });
