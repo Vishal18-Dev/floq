@@ -143,37 +143,12 @@ export default function App() {
 
   // Create a sale (online → API; offline → local queue). Works for catalogue
   // lines and ad-hoc quick-charge lines.
-  const createSale = useCallback(
-    async (lines: ChargeLine[], method: PaymentMethod): Promise<Order> => {
+  // Build a local order and queue it for idempotent sync. `id` is reused when
+  // an online try may already have reached the server, so sync can't double it.
+  const queueOfflineSale = useCallback(
+    async (lines: ChargeLine[], method: PaymentMethod, id?: string): Promise<Order> => {
       const storeId = api.getStoreId();
-      if (syncEngine.isOnline()) {
-        let res;
-        try {
-          res = await api.createOrder({
-            id: saleId({ lines, method }),
-            storeId,
-            source: 'STAFF_POS',
-            items: lines,
-            paymentMethod: method,
-            immediatePayment: true,
-          });
-          settleSale();
-        } catch (e: any) {
-          settleSale(e);
-          // Subscription lapsed mid-session: refresh status so the Sell tab
-          // flips to the paywall, and surface a clear message.
-          if (e?.status === 402) {
-            loadSubscription();
-            if (IS_PLAY_BUILD) e.message = PLAY_402_MESSAGE; // the server's text says "Subscribe"
-          }
-          throw e;
-        }
-        upsertOrder(res.order);
-        refreshAnalytics();
-        return res.order;
-      }
-      // Offline: build a local order and queue it for idempotent sync.
-      const clientOrderId = `offline_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const clientOrderId = id || `offline_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       const ticketNumber = await NativeStorageService.getNextOfflineTicketNumber();
       const resolved = lines.map((l) => {
         const p = l.productId ? products.find((pr) => pr.id === l.productId) : undefined;
@@ -211,7 +186,53 @@ export default function App() {
       // pendingSync updates via the syncEngine subscription above.
       return offlineOrder;
     },
-    [products, isFood, upsertOrder, refreshAnalytics, loadSubscription]
+    [products, isFood, upsertOrder]
+  );
+
+  const createSale = useCallback(
+    async (lines: ChargeLine[], method: PaymentMethod): Promise<Order> => {
+      const storeId = api.getStoreId();
+      if (syncEngine.isOnline()) {
+        const id = saleId({ lines, method });
+        let res;
+        try {
+          res = await api.createOrder(
+            {
+              id,
+              storeId,
+              source: 'STAFF_POS',
+              items: lines,
+              paymentMethod: method,
+              immediatePayment: true,
+            },
+            // A rush can't wait 15 s on one bad request; the offline queue below catches it.
+            { timeoutMs: 8000 }
+          );
+          settleSale();
+        } catch (e: any) {
+          // Weak signal: the answer never came back. Don't make the cashier tap
+          // again: keep the sale on the phone under the same id and let sync
+          // deliver it (the server ignores it if the first try did land).
+          if (e?.network) {
+            settleSale();
+            return queueOfflineSale(lines, method, id);
+          }
+          settleSale(e);
+          // Subscription lapsed mid-session: refresh status so the Sell tab
+          // flips to the paywall, and surface a clear message.
+          if (e?.status === 402) {
+            loadSubscription();
+            if (IS_PLAY_BUILD) e.message = PLAY_402_MESSAGE; // the server's text says "Subscribe"
+          }
+          throw e;
+        }
+        upsertOrder(res.order);
+        refreshAnalytics();
+        return res.order;
+      }
+      return queueOfflineSale(lines, method);
+    },
+    [upsertOrder, refreshAnalytics, loadSubscription, queueOfflineSale]
   );
 
   // Retail counter bill / shop order. Online path: the backend reduces stock,

@@ -29,6 +29,7 @@ const arg = (k: string, d: string) => {
 const SCALE = Number(arg('scale', '1'));
 const MINUTES = Number(arg('minutes', '3'));
 const SCENARIO = arg('scenario', 'all');
+const TAP_RETRY = process.argv.includes('--tap-retry'); // pre-#68 app: network error -> cashier taps again
 const OLD_TOKENS = process.argv.includes('--old-tokens'); // pre-fix app: every phone used #OFF-101..
 const RTT = Number(arg('rtt', '80')); // India phone -> Render Singapore, ms
 
@@ -78,6 +79,7 @@ class Phone {
   offlineSeq = 100; // mirrors NativeStorageService.getNextOfflineTicketNumber
   pending: any[] = [];
   cashierErrors = 0;
+  savedOffline = 0;
   constructor(public label: string, public net: Net = GOOD) {}
 
   async call(method: string, path: string, body?: any, tag = path, raw = false): Promise<any> {
@@ -86,7 +88,7 @@ class Phone {
     if (Math.random() < this.net.dropReq) throw new NetError('request');
     const t0 = performance.now();
     const ctl = new AbortController();
-    const to = setTimeout(() => ctl.abort(), 15000); // api.ts timeout
+    const to = setTimeout(() => ctl.abort(), path === '/api/orders' && method === 'POST' ? 8000 : 15000); // api.ts timeouts
     let res: Response;
     try {
       res = await fetch(BASE + path, {
@@ -220,31 +222,35 @@ function foodCart(shop: Shop) {
 const cartTotal = (lines: any[]) => lines.reduce((s, l) => s + (l._price ?? l.unitPrice) * l.quantity, 0);
 const strip = (lines: any[]) => lines.map(({ _price, _name, ...l }) => l);
 
+/** App.tsx queueOfflineSale: local order + per-phone token, queued for /api/sync. */
+function queueOffline(shop: Shop, p: Phone, lines: any[], method: string, total: number, saleId?: string) {
+  p.offlineSeq += 1;
+  p.offlineLetter ||= OLD_TOKENS ? 'OFF' : 'ABCDEFGHJKLMNPRTUVWXY'[Math.floor(Math.random() * 21)];
+  const id = saleId || `offline_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const now = new Date().toISOString();
+  p.pending.push({
+    id, clientOrderId: id, storeId: shop.storeId, clientTimestamp: now,
+    order: {
+      id, clientOrderId: id, storeId: shop.storeId, ticketNumber: `#${p.offlineLetter}-${p.offlineSeq}`, source: 'STAFF_POS',
+      status: 'ACCEPTED', paymentStatus: 'SUCCESS', subtotal: total, discount: 0, total, createdAt: now, acceptedAt: now,
+      items: lines.map((l) => ({
+        id: `item_${Math.random()}`, orderId: id, productId: l.productId || 'CUSTOM',
+        productNameSnapshot: l._name || l.name, unitPriceSnapshot: l._price ?? l.unitPrice, quantity: l.quantity,
+        subtotal: (l._price ?? l.unitPrice) * l.quantity,
+      })),
+    },
+    payment: { method, status: 'SUCCESS', amount: total },
+  });
+  shop.offlineIntended.set(id, total);
+}
+
 async function foodSale(shop: Shop, p: Phone, opts: { share: number }) {
   const lines = foodCart(shop);
   const method = Math.random() < 0.7 ? 'UPI' : 'CASH';
   const total = cartTotal(lines);
 
   if (p.offline) {
-    // App.tsx offline branch: local order + #OFF- token, queued for /api/sync.
-    p.offlineSeq += 1;
-    p.offlineLetter ||= OLD_TOKENS ? 'OFF' : 'ABCDEFGHJKLMNPRTUVWXY'[Math.floor(Math.random() * 21)];
-    const id = `offline_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    const now = new Date().toISOString();
-    p.pending.push({
-      id, clientOrderId: id, storeId: shop.storeId, clientTimestamp: now,
-      order: {
-        id, clientOrderId: id, storeId: shop.storeId, ticketNumber: `#${p.offlineLetter}-${p.offlineSeq}`, source: 'STAFF_POS',
-        status: 'ACCEPTED', paymentStatus: 'SUCCESS', subtotal: total, discount: 0, total, createdAt: now, acceptedAt: now,
-        items: lines.map((l) => ({
-          id: `item_${Math.random()}`, orderId: id, productId: l.productId || 'CUSTOM',
-          productNameSnapshot: l._name || l.name, unitPriceSnapshot: l._price ?? l.unitPrice, quantity: l.quantity,
-          subtotal: (l._price ?? l.unitPrice) * l.quantity,
-        })),
-      },
-      payment: { method, status: 'SUCCESS', amount: total },
-    });
-    shop.offlineIntended.set(id, total);
+    queueOffline(shop, p, lines, method, total);
     return;
   }
 
@@ -265,6 +271,13 @@ async function foodSale(shop: Shop, p: Phone, opts: { share: number }) {
       if (Math.random() < opts.share) await shareBill(p, id);
       return;
     } catch (e: any) {
+      if (e instanceof NetError && !TAP_RETRY) {
+        // #68: weak signal -> keep the sale on the phone under the same id; sync delivers it.
+        queueOffline(shop, p, lines, method, total, id);
+        rec('sale tap->token (incl. retries)', performance.now() - t0);
+        p.savedOffline++;
+        return;
+      }
       p.cashierErrors++;
       if (!(e instanceof NetError)) { notes.push(`${shop.name} sale failed: ${e.message}`); return; }
       if (attempt === 4) {
@@ -355,8 +368,14 @@ async function kitchen(shop: Shop, p: Phone, until: number) {
 
 /* ---------------- scenarios ---------------- */
 async function cashierLoop(shop: Shop, p: Phone, until: number, gapMs: [number, number], share: number) {
+  let lastSync = Date.now();
   while (Date.now() < until) {
     await foodSale(shop, p, { share });
+    // sync.ts retries queued sales every 30 s while the phone thinks it's online.
+    if (!TAP_RETRY && !p.offline && p.pending.length && Date.now() - lastSync > 30000) {
+      lastSync = Date.now();
+      await syncPhone(shop, p);
+    }
     await sleep(rnd(gapMs[0], gapMs[1]));
   }
 }
@@ -507,6 +526,8 @@ async function checkShop(db: Client, shop: Shop, phones: Phone[]) {
     analyticsRevenue: summary.revenue,
     dbRevenue,
     cashierErrorPopups: phones.reduce((s, p) => s + p.cashierErrors, 0),
+    savedOfflineOnBadSignal: phones.reduce((s, p) => s + p.savedOffline, 0),
+    stillQueuedOnPhones: phones.reduce((s, p) => s + p.pending.length, 0),
     sseOrderEvents: shop.sseEvents,
     sseLagP95ms: pct(shop.sseLagMs, 95),
   });

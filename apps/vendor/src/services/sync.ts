@@ -4,6 +4,7 @@ import { networkService } from './network';
 import { Order } from '@floq/types';
 
 const SYNC_BATCH = 50;
+const RETRY_MS = 30000;
 
 type SyncListener = (status: { isOnline: boolean; pendingCount: number; isSyncing: boolean }) => void;
 
@@ -19,6 +20,13 @@ class NativeSyncEngine {
     networkService.subscribe((connected) => {
       this.setOnlineStatus(connected);
     });
+    // Weak signal often never flips the phone to "offline", so no network
+    // change ever fires. Retry queued sales on a timer while any are waiting.
+    setInterval(() => {
+      NativeStorageService.getPendingSyncItems()
+        .then((items) => { if (items.length) this.triggerSync(); })
+        .catch(() => {});
+    }, RETRY_MS);
   }
 
   public subscribe(listener: SyncListener): () => void {
