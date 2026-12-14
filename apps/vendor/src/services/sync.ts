@@ -3,6 +3,8 @@ import { api } from './api';
 import { networkService } from './network';
 import { Order } from '@floq/types';
 
+const SYNC_BATCH = 50;
+
 type SyncListener = (status: { isOnline: boolean; pendingCount: number; isSyncing: boolean }) => void;
 
 class NativeSyncEngine {
@@ -89,22 +91,27 @@ class NativeSyncEngine {
       }
 
       const storeId = api.getStoreId();
-      const records = pendingItems.map((item) => ({
-        id: item.id,
-        clientOrderId: item.order?.clientOrderId || item.id,
-        storeId: item.storeId,
-        order: item.order,
-        payment: item.payment,
-        clientTimestamp: item.clientTimestamp,
-      }));
+      // Send in batches: a phone that was offline through a rush can hold
+      // hundreds of sales, and one huge request is slow and easy to lose.
+      for (let i = 0; i < pendingItems.length; i += SYNC_BATCH) {
+        if (!this.isOnline()) break;
+        const records = pendingItems.slice(i, i + SYNC_BATCH).map((item) => ({
+          id: item.id,
+          clientOrderId: item.order?.clientOrderId || item.id,
+          storeId: item.storeId,
+          order: item.order,
+          payment: item.payment,
+          clientTimestamp: item.clientTimestamp,
+        }));
 
-      const result = await api.syncOfflineRecords({
-        storeId,
-        records,
-      });
+        const result = await api.syncOfflineRecords({
+          storeId,
+          records,
+        });
 
-      if (result.syncedOrderIds && result.syncedOrderIds.length > 0) {
-        await NativeStorageService.removeSyncedOrders(result.syncedOrderIds);
+        if (result.syncedOrderIds && result.syncedOrderIds.length > 0) {
+          await NativeStorageService.removeSyncedOrders(result.syncedOrderIds);
+        }
       }
     } catch {
       // Sync failed, will retry later on network restoration

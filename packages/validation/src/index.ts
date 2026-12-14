@@ -263,7 +263,9 @@ export const SyncRecordSchema = z.object({
 
 export const SyncPayloadSchema = z.object({
   storeId: str(),
-  records: z.array(SyncRecordSchema).max(100),
+  // A canteen phone offline through a lunch rush can hold several hundred sales;
+  // the app sends them in batches, but older app builds send the whole queue.
+  records: z.array(SyncRecordSchema).max(1000),
 });
 
 export type SyncPayloadInput = z.input<typeof SyncPayloadSchema>;

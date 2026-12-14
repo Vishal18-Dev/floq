@@ -44,6 +44,9 @@ export interface CreateOrderParams {
   isWholesale?: boolean;
   creditCustomerId?: string | null;
   cashTendered?: number;
+  // Offline sync: when the sale really happened (phone clock), so it lands on
+  // the right business day instead of the day it reached the server.
+  createdAt?: string;
 }
 
 export class OrderEngine {
@@ -54,8 +57,8 @@ export class OrderEngine {
   public async createOrder(params: CreateOrderParams): Promise<Order> {
     const orderId = params.id || crypto.randomUUID();
     const clientOrderId = params.clientOrderId || orderId;
-    const now = new Date().toISOString();
-    const businessDate = istBusinessDate();
+    const now = params.createdAt || new Date().toISOString();
+    const businessDate = istBusinessDate(new Date(now));
 
     // 1. Check idempotency: If order with clientOrderId or orderId exists, return existing order
     // Order ids are global, so an id owned by another store is a clash, never a
@@ -295,13 +298,10 @@ export class OrderEngine {
         // 7b. Reduce live stock for this line (clamp at zero — the goods already
         // left the shelf, never block or oversell-error a completed sale).
         if (item.stock?.kind === 'pack') {
-          const cur = await client.query('SELECT stock FROM product_packs WHERE id = $1', [item.stock.packId]);
-          const left = Math.max(0, Number(cur.rows?.[0]?.stock ?? 0) - item.stock.units);
-          await client.query('UPDATE product_packs SET stock = $1 WHERE id = $2', [left, item.stock.packId]);
+          // One statement, so two phones selling the same pack can't overwrite each other.
+          await client.query('UPDATE product_packs SET stock = CASE WHEN stock > $1::int THEN stock - $1::int ELSE 0 END WHERE id = $2', [item.stock.units, item.stock.packId]);
         } else if (item.stock?.kind === 'loose') {
-          const cur = await client.query('SELECT stock_grams FROM products WHERE id = $1', [item.stock.productId]);
-          const left = Math.max(0, Number(cur.rows?.[0]?.stock_grams ?? 0) - item.stock.grams);
-          await client.query('UPDATE products SET stock_grams = $1 WHERE id = $2', [left, item.stock.productId]);
+          await client.query('UPDATE products SET stock_grams = CASE WHEN COALESCE(stock_grams, 0) > $1::numeric THEN stock_grams - $1::numeric ELSE 0 END WHERE id = $2', [item.stock.grams, item.stock.productId]);
         }
       }
 

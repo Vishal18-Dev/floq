@@ -36,6 +36,9 @@ export function createServer() {
   const limits = createLimits();
 
   app.use(cors({ origin: config.corsOrigin, credentials: true }));
+  // Offline sync carries a whole queue of sales (about 1 KB each); everything
+  // else stays small.
+  app.use('/api/sync', express.json({ limit: '2mb' }));
   app.use(express.json({ limit: '200kb' }));
 
   // Health check
