@@ -123,6 +123,11 @@ export default function App() {
     const unsub = realtimeClient.subscribe((event) => {
       if ((event.type === 'ORDER_CREATED' || event.type === 'ORDER_UPDATED') && event.order) {
         upsertOrder(event.order);
+        // A customer's QR order just got paid (alert match or another phone's
+        // tap): call it out, it is now in the kitchen.
+        if (event.order.source === 'CUSTOMER_QR' && event.type === 'ORDER_UPDATED' && event.previousStatus === 'NEW' && event.order.status === 'ACCEPTED') {
+          voiceService.announceNewOrder(event.order);
+        }
       }
     });
     return () => unsub();
@@ -295,6 +300,32 @@ export default function App() {
     [upsertOrder, refreshAnalytics]
   );
 
+  // QR orders: money seen (UPI alert / soundbox, or cash at the counter) sends
+  // the order to the kitchen; Cancel drops an order nobody paid for.
+  const markQrPaid = useCallback(
+    async (orderId: string, method: 'UPI' | 'CASH') => {
+      try {
+        const res = await api.markQrPaid(orderId, method);
+        upsertOrder(res.order);
+        refreshAnalytics();
+      } catch (e: any) {
+        alert(e?.message || 'Could not confirm the payment');
+      }
+    },
+    [upsertOrder, refreshAnalytics]
+  );
+  const cancelOrder = useCallback(
+    async (orderId: string) => {
+      try {
+        const res = await api.updateOrderStatus(orderId, 'CANCELLED', 'Cancelled at the counter');
+        upsertOrder(res.order);
+      } catch (e: any) {
+        alert(e?.message || 'Could not cancel the order');
+      }
+    },
+    [upsertOrder]
+  );
+
   // ---- Render gates ----
   if (!fontsReady || authLoading) {
     return <Splash />;
@@ -365,7 +396,13 @@ export default function App() {
             )
           )}
           {activeTab === 'QUEUE' && isFood && (
-            <LiveQueueScreen orders={orders} typicalPrepMinutes={settings?.typicalPrepTimeMinutes || 6} onAdvance={advanceStatus} />
+            <LiveQueueScreen
+              orders={orders}
+              typicalPrepMinutes={settings?.typicalPrepTimeMinutes || 6}
+              onAdvance={advanceStatus}
+              onQrPaid={markQrPaid}
+              onCancel={cancelOrder}
+            />
           )}
           {activeTab === 'DUES' && !isFood && <DuesScreen customers={customers} storeName={store?.name || 'floq'} onOpenBills={() => setBillsView('bills')} />}
           {activeTab === 'STOCK' && !isFood && (

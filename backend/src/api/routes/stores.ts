@@ -25,6 +25,12 @@ function mapSettings(s: any) {
     creditEnabled: s.credit_enabled === undefined || s.credit_enabled === null ? true : Boolean(s.credit_enabled),
     defaultCreditLimit: s.default_credit_limit ?? undefined,
     servicePrefs: s.service_prefs_json ? safeJson(s.service_prefs_json) : undefined,
+    qrEnabled: Boolean(s.qr_enabled),
+    qrPaused: Boolean(s.qr_paused),
+    qrPayAtCounter: s.qr_pay_at_counter === undefined || s.qr_pay_at_counter === null ? true : Boolean(s.qr_pay_at_counter),
+    qrMaxOpenOrders: s.qr_max_open_orders ?? 15,
+    qrExpiryMinutes: s.qr_expiry_minutes ?? 10,
+    qrTickerLine: s.qr_ticker_line || undefined,
   };
 }
 
@@ -135,6 +141,24 @@ router.patch('/settings', requireRole('OWNER', 'MANAGER'), async (req: Authentic
     if (data.servicePrefs !== undefined) {
       fields.push(`service_prefs_json = $${idx++}`);
       values.push(JSON.stringify(data.servicePrefs));
+    }
+
+    const qrCols: [keyof typeof data, string][] = [
+      ['qrEnabled', 'qr_enabled'],
+      ['qrPaused', 'qr_paused'],
+      ['qrPayAtCounter', 'qr_pay_at_counter'],
+      ['qrMaxOpenOrders', 'qr_max_open_orders'],
+      ['qrExpiryMinutes', 'qr_expiry_minutes'],
+    ];
+    for (const [key, col] of qrCols) {
+      if (data[key] !== undefined) {
+        fields.push(`${col} = $${idx++}`);
+        values.push(data[key]);
+      }
+    }
+    if (data.qrTickerLine !== undefined) {
+      fields.push(`qr_ticker_line = $${idx++}`);
+      values.push(data.qrTickerLine.trim() || null);
     }
 
     if (fields.length > 0) {

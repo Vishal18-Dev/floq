@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet, Alert, Linking } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet, Alert, Linking, Share } from 'react-native';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import { IS_PLAY_BUILD } from '../../services/storeBuild';
@@ -141,6 +141,9 @@ export function SettingsScreen({ onManageItems, onManageSubscription, onLogout, 
             />
           ) : null}
         </Section>
+
+        {/* QR ordering (food) */}
+        {!retail ? <QrSection save={save} settings={settings} slug={store?.slug} storeName={store?.name} /> : null}
 
         {/* Credit (retail) */}
         {retail ? (
@@ -353,6 +356,68 @@ function Segmented<T extends string | number>({ label, options, value, onChange 
         );
       })}
     </View>
+  );
+}
+
+// Customers scan the shop's QR, order and pay from their phone (/o/<slug>).
+function QrSection({ save, settings, slug, storeName }: { save: (u: Partial<StoreSettings>, msg: string) => Promise<void>; settings: StoreSettings | null; slug?: string; storeName?: string }) {
+  const on = !!settings?.qrEnabled;
+  const paused = !!settings?.qrPaused;
+  const counter = settings?.qrPayAtCounter !== false;
+  const link = slug ? `${api.getBaseUrl().replace(/\/api\/?$/, '')}/o/${slug}` : '';
+  const [line, setLine] = useState(settings?.qrTickerLine || '');
+  return (
+    <Section label="QR ORDERING">
+      <Switch
+        first
+        title="Take orders by QR"
+        sub={on ? 'Customers scan, order and pay from their phone. Paid orders join your queue.' : 'Off — your QR link shows "order at the counter"'}
+        on={on}
+        onPress={() => {
+          if (!on && !settings?.upiId && !counter) { Alert.alert('Add your UPI ID first', 'Customers pay by UPI or at the counter.'); return; }
+          save({ qrEnabled: !on }, !on ? 'QR ordering is on.' : 'QR ordering is off.');
+        }}
+      />
+      {on ? (
+        <>
+          <Switch
+            title="Pause for now"
+            sub={paused ? 'Paused — the page asks people to order at the counter' : 'Use it in a rush or when the kitchen is full'}
+            on={paused}
+            onPress={() => save({ qrPaused: !paused }, !paused ? 'QR orders paused.' : 'QR orders are back on.')}
+          />
+          <Switch
+            title="Pay at counter"
+            sub={counter ? 'Shown as a small link under UPI. You tap "Got cash" to send it to the kitchen.' : 'Off — customers must pay by UPI'}
+            on={counter}
+            onPress={() => save({ qrPayAtCounter: !counter }, !counter ? 'Pay at counter is on.' : 'Customers now pay by UPI only.')}
+          />
+          <View style={[styles.rowCol, styles.rule]}>
+            <RowText title="Your line on the menu ticker" sub='Up to 40 letters, like "Fresh jalebi at 6"' />
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <TextInput
+                style={[styles.input, { flex: 1 }]}
+                value={line}
+                onChangeText={(v) => setLine(v.slice(0, 40))}
+                placeholder="Optional"
+                placeholderTextColor={palette.neutral[500]}
+                accessibilityLabel="Ticker line"
+              />
+              <TouchableOpacity style={styles.saveBtn} onPress={() => save({ qrTickerLine: line }, line.trim() ? 'Ticker line saved.' : 'Ticker line removed.')}>
+                <Text style={styles.saveText}>Save</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+          {link ? (
+            <NavRow
+              title="Share your QR ordering link"
+              sub={`${link} · print it as a QR at the counter`}
+              onPress={() => Share.share({ message: `Order from ${storeName || 'our shop'} on your phone: ${link}` })}
+            />
+          ) : null}
+        </>
+      ) : null}
+    </Section>
   );
 }
 

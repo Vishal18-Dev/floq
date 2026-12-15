@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import request from 'supertest';
 import { createServer } from '../src/server';
 import { seedDatabase } from '../src/db/seed';
-import { queryOne } from '../src/db';
+import { query, queryOne } from '../src/db';
 import { getTestAuthHeader } from './helpers';
 import { authService } from '../src/services/authService';
 
@@ -77,6 +77,7 @@ describe('Security: critical audit findings stay fixed', () => {
   it('C5: QR customers cannot set their own price', async () => {
     const p = await queryOne('SELECT id, price FROM products WHERE store_id = $1 LIMIT 1', [S1]);
     const url = '/api/public/stores/sharma-breakfast-corner/orders';
+    await query('UPDATE store_settings SET qr_enabled = true WHERE store_id = $1', [S1]);
     const withMod = await request(app).post(url).send({ items: [{ productId: p.id, quantity: 1, modifiers: [{ name: 'x', priceDelta: -Number(p.price) + 1 }] }] });
     expect(withMod.status).toBe(400);
     const adHoc = await request(app).post(url).send({ items: [{ name: 'anything', unitPrice: 1, quantity: 1 }] });

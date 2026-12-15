@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import request from 'supertest';
 import { createServer } from '../src/server';
 import { seedDatabase } from '../src/db/seed';
-import { queryOne } from '../src/db';
+import { query, queryOne } from '../src/db';
 import { orderEngine } from '../src/services/orderEngine';
 import { getTestAuthHeader } from './helpers';
 
@@ -118,6 +118,9 @@ describe('FLOQ Master Acceptance & Integration Test Suite (PostgreSQL)', () => {
     const storeId = 'store_sharma_01';
     const merchantId = 'merchant_sharma_01';
     const headers = getTestAuthHeader(merchantId, storeId);
+
+    // The owner has turned QR ordering on.
+    await query('UPDATE store_settings SET qr_enabled = true WHERE store_id = $1', [storeId]);
 
     // 1. Customer scans QR code and fetches public menu
     const menuRes = await request(app).get(`/api/public/stores/${storeSlug}/products`);

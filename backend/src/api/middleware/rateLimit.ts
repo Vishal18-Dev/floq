@@ -79,5 +79,9 @@ export const createLimits = () => ({
   signup: rateLimit({ windowMs: 60 * MIN, max: 10 }),
   invites: rateLimit({ windowMs: 15 * MIN, max: 30 }),
   publicApi: rateLimit({ windowMs: MIN, max: 60 }),
+  // QR ordering pages: a college canteen puts hundreds of students behind one
+  // campus Wi-Fi IP, so reads get a wide window; placing orders stays tighter.
+  qrPublic: rateLimit({ windowMs: MIN, max: 600 }),
+  qrPlaceOrder: rateLimit({ windowMs: MIN, max: 60, message: 'Too many orders from this network. Please wait a minute or order at the counter.' }),
   admin: rateLimit({ windowMs: 15 * MIN, max: 20 }),
 });

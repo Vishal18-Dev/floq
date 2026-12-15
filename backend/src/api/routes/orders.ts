@@ -3,6 +3,8 @@ import { AuthenticatedRequest } from '../middleware/auth';
 import { orderEngine } from '../../services/orderEngine';
 import { subscriptionService } from '../../services/subscriptionService';
 import { CreateOrderSchema, UpdateOrderStatusSchema } from '@floq/validation';
+import { z } from 'zod';
+import { markQrPaid, matchUpiAlert } from '../../services/qrOrdering';
 
 const router = Router();
 
@@ -92,6 +94,36 @@ router.patch('/:id/status', async (req: AuthenticatedRequest, res: Response, nex
       input.reason
     );
     res.json({ order: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/orders/:id/qr-paid - The owner saw a QR order's money (UPI alert,
+// soundbox, or cash at the counter): confirm it and send it to the kitchen.
+const QrPaidSchema = z.object({ method: z.enum(['UPI', 'CASH']).default('UPI'), reference: z.string().max(80).optional() });
+router.post('/:id/qr-paid', async (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    const input = QrPaidSchema.parse(req.body || {});
+    const order = await markQrPaid(req.params.id, req.storeId!, { actorId: req.userId, method: input.method, reference: input.reference });
+    res.json({ order });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/orders/upi-alert - The owner's phone read a "money received" alert
+// from their UPI app. Confirms the one waiting QR order it matches, if any.
+const UpiAlertSchema = z.object({
+  amount: z.number().positive().max(1000000),
+  note: z.string().max(200).optional(),
+  reference: z.string().max(80).optional(),
+});
+router.post('/upi-alert', async (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    const input = UpiAlertSchema.parse(req.body);
+    const result = await matchUpiAlert(req.storeId!, { ...input, actorId: req.userId });
+    res.json(result);
   } catch (err) {
     next(err);
   }

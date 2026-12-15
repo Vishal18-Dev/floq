@@ -214,6 +214,12 @@ export const UpdateStoreSettingsSchema = z.object({
   creditEnabled: z.boolean().optional(),
   defaultCreditLimit: z.number().int().nonnegative().optional(),
   servicePrefs: ServicePrefsSchema.optional(),
+  qrEnabled: z.boolean().optional(),
+  qrPaused: z.boolean().optional(),
+  qrPayAtCounter: z.boolean().optional(),
+  qrMaxOpenOrders: z.number().int().min(1).max(200).optional(),
+  qrExpiryMinutes: z.number().int().min(3).max(60).optional(),
+  qrTickerLine: z.string().max(40).optional(),
 });
 
 export type UpdateStoreSettingsInput = z.input<typeof UpdateStoreSettingsSchema>;
