@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101317">
+<meta name="robots" content="noindex">
+<title>Order · floq</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..800&family=Anek+Devanagari:wdth,wght@75..125,400..800&display=swap">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23101317'/%3E%3Ccircle cx='16' cy='16' r='7' fill='none' stroke='%23C9F158' stroke-width='3.4'/%3E%3C/svg%3E">
+<style>
+/* floq QR ordering, customer page. Served by the backend at /o/<shop slug>.
+   Approved design: "floq QR ordering screens" v2 (Dec 14 2026): Kya khaoge? menu
+   with live ticker, slide to pay, paper token chit with PAID stamp, lime ready
+   screen, half-down shutter when paused. No build step: plain HTML, CSS, JS. */
+:root{--ink:#101317;--lime:#C9F158;--paper:#F4F5F1;--mist:#ECEEE8;--grey:#E4E7E1;--slate:#5B626C;--line:#D5D9D0;--hot:#FF5A3C;--warn:#FFF1D6;--warnInk:#7A4B00}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:'Anek Latin','Anek Devanagari',system-ui,sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:-.005em;overflow-x:hidden;-webkit-tap-highlight-color:transparent}
+html[lang=hi] body{font-family:'Anek Devanagari','Anek Latin',system-ui,sans-serif}
+button{font-family:inherit;color:inherit;cursor:pointer}
+*:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#app{max-width:480px;min-height:100%;margin:0 auto;position:relative;background:var(--paper);display:flex;flex-direction:column}
+.s{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;animation:in .38s cubic-bezier(.2,.8,.2,1)}
+@keyframes in{from{opacity:0;transform:translateX(28px)}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* MENU */
+.m-top{background:var(--ink);color:var(--paper);padding:16px 18px 18px;position:relative;overflow:hidden}
+.live{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--lime)}
+.live i{width:9px;height:9px;border-radius:5px;background:var(--lime);box-shadow:0 0 0 0 rgba(201,241,88,.7);animation:ping 1.6s infinite}
+@keyframes ping{70%{box-shadow:0 0 0 9px rgba(201,241,88,0)}100%{box-shadow:0 0 0 0 rgba(201,241,88,0)}}
+.m-hi{margin:8px 0 6px;font-size:64px;line-height:.86;font-weight:800;font-stretch:75%;letter-spacing:-.01em;text-transform:uppercase}
+html[lang=hi] .m-hi{font-size:54px;line-height:1}
+.m-hi em{font-style:normal;color:var(--lime)}
+.m-name{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:15px;color:#CDD2D9}
+.lang{display:flex;border:1px solid #3A3F46;border-radius:10px;overflow:hidden;font-size:13px;font-weight:700;flex:none}
+.lang button{border:0;background:transparent;color:#CDD2D9;padding:5px 10px;min-height:32px;font-weight:700}
+.lang button[aria-pressed=true]{background:var(--paper);color:var(--ink)}
+.lang.light{border-color:var(--line)}.lang.light button{color:var(--slate)}.lang.light button[aria-pressed=true]{background:var(--ink);color:var(--lime)}
+.tick{background:var(--lime);overflow:hidden;white-space:nowrap;border-block:2px solid var(--ink)}
+.tick div{display:inline-flex;gap:28px;padding:7px 0;font-size:14px;font-weight:700;animation:mq 22s linear infinite}
+.tick div span::before{content:'●';margin-right:10px;font-size:9px;vertical-align:2px}
+@keyframes mq{to{transform:translateX(-50%)}}
+.cats{display:flex;gap:6px;padding:12px 14px 6px;overflow-x:auto;scrollbar-width:none;position:sticky;top:0;background:var(--paper);z-index:3}
+.cats::-webkit-scrollbar{display:none}
+.cats button{flex:none;border:0;min-height:40px;padding:0 16px;border-radius:20px;background:#fff;font-size:15px;font-weight:600;transition:background .25s,color .25s,transform .2s}
+.cats button.on{background:var(--ink);color:var(--lime);transform:scale(1.04)}
+.list{flex:1;padding:4px 14px 120px}
+.it{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 12px;padding:14px 2px;border-bottom:1px dashed var(--line);animation:rise .4s both}
+.it:nth-child(2){animation-delay:.04s}.it:nth-child(3){animation-delay:.08s}.it:nth-child(4){animation-delay:.12s}.it:nth-child(5){animation-delay:.16s}.it:nth-child(n+6){animation-delay:.2s}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+.it-n{font-size:21px;font-weight:700;line-height:24px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.it-h{font-size:15px;color:var(--slate);display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.it-h b{color:var(--ink);font-size:17px;font-variant-numeric:tabular-nums}
+.it-d{grid-column:1/-1;font-size:14px;color:var(--slate);margin-top:-2px}
+.tag{font-size:12px;font-weight:700;padding:2px 7px;border-radius:8px;background:var(--ink);color:var(--lime);transform:rotate(-3deg);white-space:nowrap}
+.tag.hot{background:var(--hot);color:var(--ink)}
+.plus{width:48px;height:48px;border-radius:16px;border:0;background:var(--ink);color:var(--lime);font-size:26px;font-weight:700;transition:transform .15s}
+.plus:active{transform:scale(.9)}
+.step{display:flex;align-items:center;background:var(--lime);border-radius:16px;padding:4px;gap:2px;animation:pop .3s}
+.step button{width:40px;height:40px;border:0;border-radius:12px;background:transparent;font-size:22px;font-weight:700}
+.step button:last-child{background:var(--ink);color:var(--lime)}
+.step b{min-width:24px;text-align:center;font-size:19px;font-variant-numeric:tabular-nums}
+@keyframes pop{0%{transform:scale(.7)}60%{transform:scale(1.08)}}
+.it.out .it-n,.it.out .it-h b{color:#9AA0A8;text-decoration:line-through;text-decoration-thickness:2px}
+.khatam{font-size:14px;font-weight:800;letter-spacing:.06em;color:var(--hot);border:2px solid var(--hot);border-radius:8px;padding:3px 8px;transform:rotate(-8deg)}
+.empty{padding:40px 8px;text-align:center;color:var(--slate);font-size:16px}
+.bar{position:fixed;left:50%;width:calc(min(480px,100%) - 24px);margin-left:calc(min(480px,100%) / -2 + 12px);bottom:calc(14px + env(safe-area-inset-bottom));min-height:68px;border-radius:22px;background:var(--lime);border:0;display:flex;align-items:center;gap:12px;padding:0 10px 0 18px;box-shadow:0 14px 30px rgba(120,160,20,.35);transform:translateY(160%);transition:transform .45s cubic-bezier(.2,1.3,.4,1);text-align:left;z-index:5}
+.bar.show{transform:none}
+.bar .cnt{width:38px;height:38px;border-radius:12px;background:var(--ink);color:var(--lime);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:800}
+.bar.bump .cnt{animation:pop .35s}
+.bar .lbl{flex:1;display:flex;flex-direction:column;font-size:14px}.bar .lbl b{font-size:20px;line-height:22px;font-variant-numeric:tabular-nums}
+.bar .go{min-height:50px;padding:0 16px;border-radius:16px;background:var(--ink);color:var(--paper);display:flex;align-items:center;gap:6px;font-size:18px;font-weight:700}
+.back-to{margin:0 14px 10px;border:0;border-radius:18px;background:var(--ink);color:var(--paper);padding:12px 14px;display:flex;align-items:center;gap:12px;text-align:left;width:calc(100% - 28px)}
+.back-to b{font-size:26px;color:var(--lime);font-stretch:125%}
+.back-to span{flex:1;font-size:15px;line-height:19px}
+
+/* PAY */
+.p-top{background:var(--ink);color:var(--paper);padding:14px 16px 26px}
+.back{width:44px;height:44px;border-radius:14px;border:0;background:#22262C;color:var(--paper);font-size:24px;line-height:1}
+.p-amt{display:flex;flex-direction:column;margin-top:10px}
+.p-amt small{font-size:15px;color:#CDD2D9}
+.p-amt b{font-size:88px;line-height:.9;font-weight:800;font-stretch:125%;color:var(--lime);font-variant-numeric:tabular-nums}
+.rcpt{margin:-12px 14px 0;background:#fff;border-radius:18px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;box-shadow:0 8px 24px rgba(16,19,23,.08);position:relative}
+.ln{display:flex;align-items:baseline;gap:8px;font-size:17px}.ln i{flex:1;border-bottom:2px dotted var(--line)}
+.nm{margin:14px 14px 0;display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--slate)}
+.nm input{min-height:52px;border-radius:14px;border:1px solid var(--line);background:#fff;padding:0 14px;font-size:18px;font-family:inherit;color:var(--ink)}
+.p-foot{margin-top:auto;padding:12px 14px calc(12px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:4px}
+.slide{position:relative;height:72px;border-radius:24px;background:var(--ink);overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+.slide .txt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding-left:56px;font-size:19px;font-weight:700;color:transparent;background:linear-gradient(90deg,#8C929A 0 40%,var(--lime) 50%,#8C929A 60% 100%) 0 0/300% 100%;-webkit-background-clip:text;background-clip:text;animation:shine 2.4s linear infinite}
+@keyframes shine{from{background-position:100% 0}to{background-position:0 0}}
+.slide .fill{position:absolute;left:0;top:0;bottom:0;width:72px;background:var(--lime);border-radius:24px}
+.slide .knob{position:absolute;left:6px;top:6px;width:60px;height:60px;border-radius:19px;background:var(--lime);display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:800;box-shadow:0 4px 12px rgba(0,0,0,.25);cursor:grab;touch-action:none}
+.slide.done .txt{color:var(--ink);background:none;animation:none;padding-left:0}
+.slide.done .fill{width:100%;transition:width .3s}
+.slide.done .knob{opacity:0}
+.trust{margin:12px 16px 0;display:flex;gap:8px;align-items:flex-start;font-size:14px;line-height:20px;color:#3D434B}.trust svg{flex:none;margin-top:1px;color:#4E7A12}
+.ctr{border:0;background:none;min-height:44px;font-size:15px;color:#3D434B;text-decoration:underline}
+.ctr[disabled]{opacity:.5}
+
+/* TOKEN */
+.t{background:var(--paper);padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+.t-head{display:flex;justify-content:space-between;align-items:center;padding:12px 16px 0;font-size:14px;color:var(--slate)}
+.t-head button{border:0;background:#fff;border-radius:12px;min-height:40px;padding:0 12px;font-size:14px;font-weight:600}
+.slot{margin:14px 22px 0;height:16px;border-radius:8px;background:var(--ink);position:relative;z-index:2}
+.chitwrap{margin:-8px 34px 0;overflow:hidden;padding-bottom:16px}
+.chit{position:relative;background:#fff;padding:26px 20px 30px;text-align:center;box-shadow:0 10px 24px rgba(16,19,23,.08)}
+.chit.print{animation:print 1.4s cubic-bezier(.3,.7,.2,1) both}
+.chit::after{content:'';position:absolute;left:0;right:0;bottom:-9px;height:10px;background:radial-gradient(circle at 9px 10px,var(--paper) 7px,#fff 7.5px) 0 0/18px 10px repeat-x}
+@keyframes print{from{transform:translateY(-102%)}}
+.chit .k{font-size:13px;font-weight:800;letter-spacing:.14em;color:var(--slate)}
+.chit .n{font-size:128px;line-height:1;font-weight:800;font-stretch:125%;font-variant-numeric:tabular-nums;margin:2px 0 4px}
+.chit .i{font-size:16px;font-weight:600}
+.chit .f{margin-top:12px;padding-top:10px;border-top:2px dashed var(--line);display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--slate)}
+.stamp{position:absolute;right:14px;top:18px;border:3px solid var(--ink);border-radius:10px;padding:4px 10px;font-size:16px;font-weight:800;letter-spacing:.04em;transform:rotate(12deg);background:var(--lime);max-width:60%}
+.stamp.land{animation:thump .45s 1.1s cubic-bezier(.3,1.6,.5,1) both}
+.stamp.now{animation:thump .45s cubic-bezier(.3,1.6,.5,1) both}
+.stamp.due{background:var(--warn)}
+.stamp.long{font-size:13px;line-height:15px;max-width:42%;top:12px;right:8px;padding:4px 8px;text-align:center}
+.stamp.wait{background:#fff;border-style:dashed;color:var(--slate);border-color:var(--slate)}
+.stamp.void{background:#FFE1DA;border-color:var(--hot);color:#8A2A16}
+@keyframes thump{from{opacity:0;transform:rotate(12deg) scale(2.4)}}
+.track{margin:6px 16px 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.st{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600;color:var(--slate)}
+.st .b{height:8px;border-radius:4px;background:var(--line);overflow:hidden;position:relative}
+.st.done{color:var(--ink)}.st.done .b{background:var(--ink)}
+.st.now{color:var(--ink);font-weight:800}
+.st.now .b::after{content:'';position:absolute;inset:0;width:40%;border-radius:4px;background:var(--lime);animation:cook 1.2s ease-in-out infinite alternate}
+.st.now.dark .b::after{background:var(--ink)}
+@keyframes cook{from{transform:translateX(-10%)}to{transform:translateX(160%)}}
+.ahead{margin:14px 16px 0;border-radius:20px;background:var(--ink);color:var(--paper);padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ahead .l{font-size:16px;line-height:20px}.ahead .l b{display:block;font-size:22px;color:var(--lime)}
+.q{display:flex;gap:6px;flex:none}
+.q span{width:42px;height:42px;border-radius:12px;background:#2A2E35;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;transition:all .5s}
+.q span.me{background:var(--lime);color:var(--ink)}
+.q span.gone{width:0;margin-left:-6px;opacity:0;transform:scale(.4)}
+.hint{margin:12px 18px 0;font-size:14px;line-height:20px;color:var(--slate)}
+.card{margin:14px 16px 0;border-radius:20px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.card.warn{background:var(--warn);color:#4A2E00}
+.card.dark{background:var(--ink);color:var(--paper)}
+.card h3{margin:0;font-size:19px;line-height:23px}
+.card p{margin:0;font-size:15px;line-height:21px}
+.card .amt{font-size:40px;line-height:1;font-weight:800;font-stretch:125%;font-variant-numeric:tabular-nums}
+.btn{min-height:56px;border-radius:18px;border:0;background:var(--lime);color:var(--ink);font-size:18px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 18px;width:100%;text-decoration:none}
+.btn.dark{background:var(--ink);color:var(--paper)}
+.btn.ghost{background:#fff;color:var(--ink)}
+.row{display:flex;justify-content:space-between;gap:10px;font-size:14px}
+.mono{font-variant-numeric:tabular-nums;font-weight:700}
+
+/* READY */
+.r{background:var(--lime);align-items:center;justify-content:center;text-align:center;padding:24px;gap:6px;overflow:hidden}
+.rings{position:relative;width:220px;height:220px;display:flex;align-items:center;justify-content:center;margin-bottom:6px}
+.rings span{position:absolute;inset:0;border-radius:50%;border:3px solid var(--ink);opacity:0;animation:ring 2.4s infinite}
+.rings span:nth-child(2){animation-delay:.8s}.rings span:nth-child(3){animation-delay:1.6s}
+@keyframes ring{0%{transform:scale(.55);opacity:.6}100%{transform:scale(1.35);opacity:0}}
+.rings b{position:relative;width:170px;height:170px;border-radius:50%;background:var(--ink);color:var(--lime);display:flex;align-items:center;justify-content:center;font-size:92px;font-weight:800;font-stretch:125%;animation:beat 1.2s infinite}
+.rings b.long{font-size:64px}
+@keyframes beat{50%{transform:scale(1.05)}}
+.r h2{margin:10px 0 0;font-size:46px;line-height:.92;font-weight:800;font-stretch:75%;text-transform:uppercase}
+.r p{margin:0;font-size:18px}.r .sm{font-size:15px;opacity:.8}
+.r .btn{margin-top:18px;width:auto;padding:0 26px}
+
+/* PAUSED / SHUTTER */
+.z{background:var(--paper)}
+.z-top{position:relative;height:330px;background:#2B2F35;overflow:hidden;flex:none}
+.z-top .shopname{position:absolute;left:0;right:0;top:0;height:64px;background:var(--ink);color:var(--lime);display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:800;font-stretch:75%;text-transform:uppercase;letter-spacing:.02em;z-index:2;padding:0 12px;text-align:center;line-height:1}
+.shutter{position:absolute;left:14px;right:14px;top:64px;height:200px;background:repeating-linear-gradient(#5B626C 0 13px,#3A3F46 13px 16px);border-radius:0 0 6px 6px;box-shadow:0 8px 0 #22262C;animation:drop 1.2s cubic-bezier(.5,0,.3,1.25) both}
+@keyframes drop{from{transform:translateY(-100%)}}
+.shutter .h{position:absolute;bottom:10px;left:50%;width:70px;height:10px;margin-left:-35px;border-radius:5px;background:#22262C}
+.sign{position:absolute;left:50%;top:44px;width:250px;margin-left:-125px;background:var(--lime);border-radius:8px;padding:12px 10px;text-align:center;transform:rotate(-4deg);box-shadow:0 6px 0 rgba(0,0,0,.25);animation:swing 3s ease-in-out 1.2s infinite alternate}
+@keyframes swing{to{transform:rotate(3deg)}}
+.sign b{display:block;font-size:30px;line-height:30px;font-weight:800;font-stretch:75%;text-transform:uppercase}
+.sign small{font-size:15px;font-weight:600}
+.z-body{padding:18px 18px 24px;display:flex;flex-direction:column;gap:8px}
+.z-body h2{margin:0;font-size:26px;line-height:28px}
+.z-body p{margin:0;font-size:16px;line-height:22px;color:var(--slate)}
+.z-menu{margin-top:6px;display:flex;flex-direction:column;opacity:.6}
+.z-menu div{display:flex;justify-content:space-between;padding:10px 2px;border-bottom:1px dashed var(--line);font-size:17px}
+
+/* misc */
+.center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px 24px;text-align:center;gap:10px}
+.center h2{margin:0;font-size:30px;line-height:1;font-weight:800;font-stretch:75%;text-transform:uppercase}
+.center p{margin:0;font-size:16px;line-height:22px;color:var(--slate);max-width:320px}
+.dots{display:flex;gap:6px}.dots i{width:10px;height:10px;border-radius:5px;background:var(--ink);animation:bounce 1s infinite}
+.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes bounce{50%{transform:translateY(-8px);background:var(--lime)}}
+.toast{position:fixed;left:50%;top:14px;transform:translate(-50%,-140%);width:calc(min(480px,100%) - 24px);background:var(--ink);color:var(--paper);border-radius:16px;padding:12px 16px;font-size:15px;line-height:20px;z-index:20;transition:transform .35s cubic-bezier(.2,1.3,.4,1);box-shadow:0 12px 30px rgba(16,19,23,.3)}
+.toast.show{transform:translate(-50%,0)}
+.foot{padding:18px 16px 28px;text-align:center;font-size:13px;color:var(--slate)}
+.foot b{color:var(--ink)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app" aria-live="polite"><div class="s"><div class="center"><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div><span class="sr">Loading</span></div></div></div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+(() => {
+'use strict';
+
+// ---------- where we are ----------
+// Page lives at /o/<slug>; the API is the same origin, never another host (a
+// link that swapped the API could swap the UPI ID too).
+const SLUG = decodeURIComponent((location.pathname.match(/\/o\/([^/]+)/) || [])[1] || '');
+const API = '/api/public';
+const KEY_ORDER = 'floq:order:' + SLUG;
+const KEY_CART = 'floq:cart:' + SLUG;
+const KEY_NAME = 'floq:name';
+const KEY_LANG = 'floq:lang';
+
+// ---------- words ----------
+// Hindi lines need a native-speaker check before launch.
+const T = {
+  en: {
+    hi1: 'Kya', hi2: 'khaoge?', live: (m) => `Kitchen's live · about ${m} min`, all: 'All',
+    items: (n) => `${n} item${n === 1 ? '' : 's'}`, order: 'Order', khatam: 'KHATAM', best: 'Bestseller', hot: 'Hot now',
+    noMenu: 'The menu is empty right now. Please order at the counter.',
+    toPay: (s) => `To pay, ${s}`, nameFor: 'Name for your token (optional)', namePh: 'Your name',
+    trust: (s) => `Your money goes straight to ${s}'s own UPI. Your token is confirmed the moment it lands.`,
+    slide: 'Slide to pay by UPI', opening: 'Opening your UPI app…', placing: 'Placing your order…',
+    counterInstead: 'Pay at the counter instead', counterOnly: 'Order now, pay at the counter',
+    token: 'TOKEN', paid: (a) => `PAID ₹${a}`, payAt: (a) => `PAY ₹${a} AT COUNTER`, waitingPay: 'WAITING FOR PAYMENT', cancelled: 'CANCELLED',
+    stPaid: 'Paid', stPay: 'Pay', stCounter: 'Pay at counter', stQueue: 'In the queue', stTawa: 'On the tawa', stReady: 'Ready',
+    ahead: (n) => `${n} order${n === 1 ? '' : 's'} ahead`, ofYours: 'of yours', next: "You're next", onTawa: 'on the tawa now',
+    waitFor: (m) => `About ${m} min`,
+    keepOpen: (t) => `Keep this page open. Your phone buzzes and the counter calls ${t} when it's ready.`,
+    payNowH: (a) => `Pay exactly ₹${a}`,
+    payNowP: 'A few paise are added so the shop can match your payment to your order. Your token starts cooking as soon as the money lands.',
+    payAgain: 'Open UPI app', payWithin: (t) => `Pay within ${t}, or the order is cancelled.`,
+    noApp: (id) => `No UPI app opened? Pay the exact amount to ${id} from any UPI app, with your token number in the note.`,
+    counterH: 'Show this token at the counter', counterP: 'Pay there. The kitchen starts your order once the counter accepts it.',
+    readyH1: 'Aapka order', readyH2: 'ready hai!', collect: (n) => (n ? `Collect it at the counter, ${n}` : 'Collect it at the counter'),
+    again: 'Order something else', done: 'Enjoy your food!', doneP: 'Thanks for ordering with your phone.',
+    expiredH: 'No payment came through', expiredP: (m) => `We didn't see your money in ${m} minutes, so this order was cancelled and never reached the kitchen. If money left your account, show this screen at the counter.`,
+    shopCancelH: 'The shop cancelled this order', shopCancelP: 'If you already paid, show this screen at the counter to get your money back.',
+    pausedSign: 'Counter pe order karo', pausedSmall: 'Please order at the counter',
+    pausedH: 'Phone orders are paused', pausedP: 'Nothing you pay here would reach the kitchen right now, so walk up and order. The menu is below for reference.',
+    fullH: "The kitchen's full right now", fullP: 'Too many orders are cooking. Please order at the counter, or try again in a few minutes.',
+    offH: 'This shop takes orders at the counter', offP: "Phone ordering isn't switched on here. The menu is below for reference.",
+    tryAgain: 'Try again', notFoundH: 'Shop not found', notFoundP: 'This QR link is not active. Please order at the counter.',
+    errNet: "Couldn't reach the shop. Check your internet and try again.", soldOut: (n) => `${n} just ran out. We took it off your order.`,
+    backTo: (t) => `Your token ${t}`, backToP: 'Tap to see where your order is',
+    newOrder: 'New order', poweredBy: 'Ordering by', readyTitle: (t) => `Token ${t} is ready!`,
+  },
+  hi: {
+    hi1: 'क्या', hi2: 'खाओगे?', live: (m) => `किचन चालू है · लगभग ${m} मिनट`, all: 'सब',
+    items: (n) => `${n} आइटम`, order: 'ऑर्डर', khatam: 'ख़त्म', best: 'बेस्टसेलर', hot: 'अभी हॉट',
+    noMenu: 'अभी मेन्यू खाली है। कृपया काउंटर पर ऑर्डर करें।',
+    toPay: (s) => `${s} को देना है`, nameFor: 'टोकन पर आपका नाम (ज़रूरी नहीं)', namePh: 'आपका नाम',
+    trust: (s) => `पैसे सीधे ${s} के अपने UPI में जाते हैं। पैसे पहुँचते ही आपका टोकन पक्का हो जाता है।`,
+    slide: 'UPI से पे करने के लिए स्लाइड करें', opening: 'आपका UPI ऐप खुल रहा है…', placing: 'ऑर्डर भेज रहे हैं…',
+    counterInstead: 'काउंटर पर पैसे दूँगा', counterOnly: 'अभी ऑर्डर करें, काउंटर पर पैसे दें',
+    token: 'टोकन', paid: (a) => `₹${a} पेड`, payAt: (a) => `काउंटर पर ₹${a} दें`, waitingPay: 'पेमेंट का इंतज़ार', cancelled: 'रद्द',
+    stPaid: 'पेड', stPay: 'पे करें', stCounter: 'काउंटर पर पैसे', stQueue: 'लाइन में', stTawa: 'तवे पर', stReady: 'तैयार',
+    ahead: (n) => `आपसे पहले ${n} ऑर्डर`, ofYours: '', next: 'अगला आपका है', onTawa: 'अभी तवे पर',
+    waitFor: (m) => `लगभग ${m} मिनट`,
+    keepOpen: (t) => `यह पेज खुला रखें। तैयार होने पर फ़ोन बजेगा और काउंटर ${t} बुलाएगा।`,
+    payNowH: (a) => `ठीक ₹${a} पे करें`,
+    payNowP: 'कुछ पैसे जोड़े गए हैं ताकि दुकान आपका पेमेंट आपके ऑर्डर से मिला सके। पैसे पहुँचते ही खाना बनना शुरू।',
+    payAgain: 'UPI ऐप खोलें', payWithin: (t) => `${t} में पे करें, वरना ऑर्डर रद्द हो जाएगा।`,
+    noApp: (id) => `UPI ऐप नहीं खुला? किसी भी UPI ऐप से ${id} पर ठीक इतने पैसे भेजें, नोट में टोकन नंबर लिखें।`,
+    counterH: 'यह टोकन काउंटर पर दिखाएँ', counterP: 'वहीं पैसे दें। काउंटर के मानते ही किचन आपका ऑर्डर बनाना शुरू करेगा।',
+    readyH1: 'आपका ऑर्डर', readyH2: 'तैयार है!', collect: (n) => (n ? `काउंटर से ले लीजिए, ${n}` : 'काउंटर से ले लीजिए'),
+    again: 'और कुछ ऑर्डर करें', done: 'खाने का मज़ा लीजिए!', doneP: 'फ़ोन से ऑर्डर करने के लिए धन्यवाद।',
+    expiredH: 'पेमेंट नहीं आया', expiredP: (m) => `${m} मिनट में आपके पैसे नहीं दिखे, इसलिए ऑर्डर रद्द हो गया और किचन तक नहीं पहुँचा। अगर पैसे कट गए हों तो यह स्क्रीन काउंटर पर दिखाएँ।`,
+    shopCancelH: 'दुकान ने यह ऑर्डर रद्द किया', shopCancelP: 'अगर आपने पैसे दे दिए हैं, तो पैसे वापस लेने के लिए यह स्क्रीन काउंटर पर दिखाएँ।',
+    pausedSign: 'काउंटर पे ऑर्डर करो', pausedSmall: 'Please order at the counter',
+    pausedH: 'फ़ोन से ऑर्डर अभी बंद है', pausedP: 'अभी यहाँ दिए पैसे किचन तक नहीं पहुँचेंगे, इसलिए काउंटर पर जाकर ऑर्डर करें। मेन्यू नीचे है।',
+    fullH: 'किचन अभी पूरा भरा है', fullP: 'बहुत सारे ऑर्डर बन रहे हैं। काउंटर पर ऑर्डर करें, या कुछ मिनट बाद कोशिश करें।',
+    offH: 'यहाँ ऑर्डर काउंटर पर होता है', offP: 'यहाँ फ़ोन से ऑर्डर चालू नहीं है। मेन्यू नीचे है।',
+    tryAgain: 'फिर कोशिश करें', notFoundH: 'दुकान नहीं मिली', notFoundP: 'यह QR लिंक चालू नहीं है। कृपया काउंटर पर ऑर्डर करें।',
+    errNet: 'दुकान तक नहीं पहुँच पाए। इंटरनेट देखकर फिर कोशिश करें।', soldOut: (n) => `${n} अभी ख़त्म हो गया। हमने उसे आपके ऑर्डर से हटा दिया।`,
+    backTo: (t) => `आपका टोकन ${t}`, backToP: 'देखें आपका ऑर्डर कहाँ है',
+    newOrder: 'नया ऑर्डर', poweredBy: 'ऑर्डरिंग', readyTitle: (t) => `टोकन ${t} तैयार है!`,
+  },
+};
+
+// ---------- state ----------
+const st = {
+  lang: localStorage.getItem(KEY_LANG) === 'hi' ? 'hi' : 'en',
+  store: null, qr: null, menu: [], ticker: [], cat: 'ALL',
+  cart: load(KEY_CART, {}, sessionStorage), name: localStorage.getItem(KEY_NAME) || '',
+  view: 'loading', orderId: null, ov: null, busy: false, readySeen: false,
+};
+const t = (k, ...a) => { const v = T[st.lang][k] ?? T.en[k]; return typeof v === 'function' ? v(...a) : v; };
+document.documentElement.lang = st.lang;
+
+function load(key, dflt, store = localStorage) { try { return JSON.parse(store.getItem(key)) || dflt; } catch (e) { return dflt; } }
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const rupees = (n) => { const v = Number(n) || 0; return Number.isInteger(v) ? String(v) : v.toFixed(2); };
+const bare = (tk) => String(tk || '').replace(/^#/, '');
+const products = () => st.menu.flatMap((m) => m.products.map((p) => ({ ...p, cat: m.category.id })));
+const byId = (id) => products().find((p) => p.id === id);
+const lines = () => Object.keys(st.cart).map((id) => ({ p: byId(id), q: st.cart[id] })).filter((l) => l.p && l.q > 0 && !l.p.soldOut);
+const total = () => lines().reduce((s, l) => s + l.q * l.p.price, 0);
+const count = () => lines().reduce((s, l) => s + l.q, 0);
+const pName = (p) => (st.lang === 'hi' && p.nameLocal ? p.nameLocal : p.name);
+const shopName = () => (st.store ? (st.lang === 'hi' && st.store.nameLocal ? st.store.nameLocal : st.store.name) : '');
+const saveCart = () => sessionStorage.setItem(KEY_CART, JSON.stringify(st.cart));
+const $ = (sel) => document.querySelector(sel);
+const app = document.getElementById('app');
+
+let toastT;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 4200);
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(API + path, { headers: { 'Content-Type': 'application/json' }, cache: 'no-store', ...opts });
+  let body = null;
+  try { body = await res.json(); } catch (e) { /* not json */ }
+  if (!res.ok) { const err = new Error((body && body.message) || 'Request failed'); err.status = res.status; err.code = body && body.error; throw err; }
+  return body;
+}
+
+// ---------- screens ----------
+const ICON_OK = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg>';
+
+function langToggle() {
+  return `<span class="lang" role="group" aria-label="Language"><button data-act="lang" data-l="en" aria-pressed="${st.lang === 'en'}">EN</button><button data-act="lang" data-l="hi" aria-pressed="${st.lang === 'hi'}">हिं</button></span>`;
+}
+
+function tagHTML(p) {
+  if (p.tag === 'BESTSELLER') return `<span class="tag">${esc(t('best'))}</span>`;
+  if (p.tag === 'HOT') return `<span class="tag hot">${esc(t('hot'))}</span>`;
+  return '';
+}
+
+function listHTML() {
+  const ps = products().filter((p) => st.cat === 'ALL' || p.cat === st.cat);
+  if (!ps.length) return `<div class="empty">${esc(t('noMenu'))}</div>`;
+  return ps.map((p) => {
+    const q = st.cart[p.id] || 0;
+    const sub = st.lang === 'hi' ? (p.nameLocal ? p.name : '') : (p.nameLocal || '');
+    const ctl = p.soldOut ? `<span class="khatam">${esc(t('khatam'))}</span>`
+      : q ? `<div class="step"><button data-act="dec" data-id="${esc(p.id)}" aria-label="One less ${esc(p.name)}">−</button><b>${q}</b><button data-act="add" data-id="${esc(p.id)}" aria-label="One more ${esc(p.name)}">+</button></div>`
+      : `<button class="plus" data-act="add" data-id="${esc(p.id)}" aria-label="Add ${esc(p.name)}">+</button>`;
+    return `<div class="it${p.soldOut ? ' out' : ''}"><div><div class="it-n">${esc(pName(p))} ${p.soldOut ? '' : tagHTML(p)}</div><div class="it-h">${esc(sub)} <b>₹${rupees(p.price)}</b></div></div>${ctl}${p.description ? `<div class="it-d">${esc(p.description)}</div>` : ''}</div>`;
+  }).join('');
+}
+
+function tickerHTML() {
+  if (!st.ticker.length) return '';
+  const l = st.ticker.concat(st.ticker).concat(st.ticker.length < 3 ? st.ticker.concat(st.ticker) : []);
+  return `<div class="tick" aria-hidden="true"><div>${l.map((x) => `<span>${esc(x)}</span>`).join('')}</div></div>`;
+}
+
+function backToOrderHTML() {
+  const ov = st.ov;
+  if (!ov || ['COMPLETED', 'CANCELLED'].includes(ov.order.status)) return '';
+  return `<button class="back-to" data-act="show-token"><b>${esc(bare(ov.order.ticketNumber))}</b><span><strong>${esc(t('backTo', bare(ov.order.ticketNumber)))}</strong><br>${esc(t('backToP'))}</span><span aria-hidden="true">›</span></button>`;
+}
+
+function menuView() {
+  const cats = [{ id: 'ALL', name: t('all') }].concat(st.menu.map((m) => ({ id: m.category.id, name: st.lang === 'hi' && m.category.nameLocal ? m.category.nameLocal : m.category.name })));
+  const where = [shopName(), st.store.city].filter(Boolean).join(' · ');
+  return `<div class="s m">
+    <div class="m-top"><span class="live"><i></i>${esc(t('live', st.qr.waitMinutes))}</span>
+      <h1 class="m-hi">${esc(t('hi1'))}<br><em>${esc(t('hi2'))}</em></h1>
+      <div class="m-name"><span>${esc(where)}</span>${langToggle()}</div></div>
+    ${tickerHTML()}
+    ${backToOrderHTML() ? `<div style="padding-top:12px">${backToOrderHTML()}</div>` : ''}
+    ${st.menu.length > 1 ? `<div class="cats">${cats.map((c) => `<button data-act="cat" data-c="${esc(c.id)}" class="${st.cat === c.id ? 'on' : ''}">${esc(c.name)}</button>`).join('')}</div>` : ''}
+    <div class="list">${listHTML()}</div>
+    ${footHTML()}
+    <button class="bar" data-act="to-pay"><span class="cnt">${count()}</span><span class="lbl"><b>₹${rupees(total())}</b>${esc(t('items', count()))}</span><span class="go">${esc(t('order'))} ›</span></button>
+  </div>`;
+}
+
+function footHTML() {
+  return `<div class="foot">${esc(t('poweredBy'))} <b>floq</b></div>`;
+}
+
+function payView() {
+  const rows = lines().map((l) => `<div class="ln"><span>${l.q}× ${esc(pName(l.p))}</span><i></i><span>₹${rupees(l.q * l.p.price)}</span></div>`).join('');
+  const upi = st.qr.payByUpi, ctr = st.qr.payAtCounter;
+  return `<div class="s p">
+    <div class="p-top"><button class="back" data-act="to-menu" aria-label="Back to menu">‹</button>
+      <div class="p-amt"><small>${esc(t('toPay', shopName()))}</small><b>₹${rupees(total())}</b></div></div>
+    <div class="rcpt">${rows}</div>
+    <label class="nm">${esc(t('nameFor'))}<input type="text" id="nm" maxlength="24" autocomplete="given-name" placeholder="${esc(t('namePh'))}" value="${esc(st.name)}"></label>
+    ${upi ? `<p class="trust">${ICON_OK}${esc(t('trust', shopName()))}</p>` : ''}
+    <div class="p-foot">
+      ${upi ? `<div class="slide" data-slide><div class="fill"></div><div class="txt">${esc(t('slide'))}</div><div class="knob" role="button" tabindex="0" aria-label="${esc(t('slide'))}, ₹${rupees(total())}">›</div></div>` : ''}
+      ${upi && ctr ? `<button class="ctr" data-act="counter">${esc(t('counterInstead'))}</button>` : ''}
+      ${!upi && ctr ? `<button class="btn dark" data-act="counter">${esc(t('counterOnly'))}</button>` : ''}
+    </div></div>`;
+}
+
+function stageOf(o) {
+  if (o.status === 'READY') return 3;
+  if (o.status === 'PREPARING') return 2;
+  if (o.status === 'ACCEPTED') return 1.5;
+  return 1;
+}
+
+function tokenView(fresh) {
+  const ov = st.ov, o = ov.order, tk = bare(o.ticketNumber);
+  const items = o.items.map((i) => `${i.quantity} ${i.name}`).join(' · ');
+  const time = new Date(o.createdAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+  const waitingUpi = o.status === 'NEW' && o.payMode === 'UPI' && o.paymentStatus !== 'SUCCESS';
+  const waitingCounter = o.status === 'NEW' && o.payMode === 'COUNTER' && o.paymentStatus !== 'SUCCESS';
+  const cancelled = o.status === 'CANCELLED';
+  const stampCls = (st._stampShown === o.id + o.paymentStatus + o.status ? '' : (fresh ? ' land' : ' now'))
+    + ((waitingUpi || waitingCounter || st.lang === 'hi') ? ' long' : '');
+  st._stampShown = o.id + o.paymentStatus + o.status;
+  let stamp;
+  if (cancelled) stamp = `<div class="stamp void${stampCls}">${esc(t('cancelled'))}</div>`;
+  else if (waitingUpi) stamp = `<div class="stamp wait${stampCls}">${esc(t('waitingPay'))}</div>`;
+  else if (waitingCounter) stamp = `<div class="stamp due${stampCls}">${esc(t('payAt', rupees(o.total)))}</div>`;
+  else stamp = `<div class="stamp${stampCls}">${esc(t('paid', rupees(o.upiAmount || o.total)))}</div>`;
+
+  let body = '';
+  if (cancelled) {
+    const exp = o.cancelReason === 'EXPIRED';
+    const mins = o.expiresAt ? Math.round((new Date(o.expiresAt) - new Date(o.createdAt)) / 60000) : 10;
+    body = `<div class="card warn"><h3>${esc(exp ? t('expiredH') : t('shopCancelH'))}</h3><p>${esc(exp ? t('expiredP', mins) : t('shopCancelP'))}</p>
+      <div class="row"><span>${esc(t('token'))}</span><span class="mono">${esc(tk)}</span></div>
+      <div class="row"><span>₹</span><span class="mono">${rupees(o.upiAmount || o.total)}</span></div></div>
+      <div style="margin:14px 16px 0"><button class="btn dark" data-act="again">${esc(t('again'))}</button></div>`;
+  } else {
+    const stg = stageOf(o);
+    const s1 = waitingCounter ? t('stCounter') : waitingUpi ? t('stPay') : t('stPaid');
+    const s2 = o.status === 'PREPARING' ? t('stTawa') : o.status === 'ACCEPTED' ? t('stQueue') : t('stTawa');
+    const track = `<div class="track"><div class="st ${stg > 1 ? 'done' : 'now dark'}"><div class="b"></div>${esc(s1)}</div><div class="st ${stg >= 3 ? 'done' : stg > 1 ? 'now' : ''}"><div class="b"></div>${esc(s2)}</div><div class="st ${stg >= 3 ? 'done' : ''}"><div class="b"></div>${esc(t('stReady'))}</div></div>`;
+    if (waitingUpi) {
+      body = track + `<div class="card dark"><h3>${esc(t('payNowH', rupees(o.upiAmount)))}</h3><p style="color:#CDD2D9">${esc(t('payNowP'))}</p>
+        ${o.upiUri ? `<a class="btn" href="${esc(o.upiUri)}" data-act="upi">${esc(t('payAgain'))} · ₹${rupees(o.upiAmount)}</a>` : ''}
+        <p style="color:#CDD2D9;font-size:14px" id="countdown">${esc(countdownText(o))}</p></div>
+        <p class="hint">${esc(t('noApp', st.store && st.store.upiId ? st.store.upiId : ''))}</p>`;
+    } else if (waitingCounter) {
+      body = track + `<div class="card warn"><h3>${esc(t('counterH'))}</h3><p>${esc(t('counterP'))}</p><p style="font-size:14px" id="countdown">${esc(countdownText(o))}</p></div>`;
+    } else {
+      const n = o.aheadCount || 0;
+      const shown = (o.ahead || []).slice(-3);
+      const qs = shown.map((x) => `<span>${esc(bare(x))}</span>`).join('') + `<span class="me">${esc(tk)}</span>`;
+      const head = n ? `<b>${esc(t('ahead', n))}</b>${esc(t('ofYours'))}` : `<b>${esc(t('next'))}</b>${esc(t('onTawa'))}`;
+      body = track + `<div class="ahead"><div class="l">${head}<br><span style="font-size:14px;color:#CDD2D9">${esc(t('waitFor', ov.waitMinutes))}</span></div><div class="q">${qs}</div></div>
+        <p class="hint">${esc(t('keepOpen', tk))}</p>`;
+    }
+  }
+  return `<div class="s t">
+    <div class="t-head"><span>${esc(shopName())}</span><button data-act="to-menu">${esc(t('newOrder'))}</button></div>
+    <div class="slot"></div>
+    <div class="chitwrap"><div class="chit${fresh ? ' print' : ''}"><div class="k">${esc(t('token'))}</div><div class="n">${esc(tk)}</div><div class="i">${esc(items)}</div>
+      <div class="f"><span>${esc(shopName())}</span><span>${esc(time)}${o.customerName ? ' · ' + esc(o.customerName) : ''}</span></div>${stamp}</div></div>
+    ${body}
+    ${footHTML()}
+  </div>`;
+}
+
+function countdownText(o) {
+  if (!o.expiresAt) return '';
+  const ms = Math.max(0, new Date(o.expiresAt).getTime() - Date.now());
+  const m = Math.floor(ms / 60000), s = Math.floor((ms % 60000) / 1000);
+  return t('payWithin', `${m}:${String(s).padStart(2, '0')}`);
+}
+
+function readyView() {
+  const o = st.ov.order, tk = bare(o.ticketNumber);
+  const items = o.items.map((i) => `${i.quantity} ${i.name}`).join(' · ');
+  return `<div class="s r"><div class="rings"><span></span><span></span><span></span><b class="${tk.length > 3 ? 'long' : ''}">${esc(tk)}</b></div>
+    <h2>${esc(t('readyH1'))}<br>${esc(t('readyH2'))}</h2><p>${esc(t('collect', o.customerName))}</p><p class="sm">${esc(items)}</p>
+    <button class="btn dark" data-act="again">${esc(t('again'))}</button></div>`;
+}
+
+function doneView() {
+  return `<div class="s"><div class="center"><h2>${esc(t('done'))}</h2><p>${esc(t('doneP'))}</p><button class="btn dark" style="width:auto" data-act="again">${esc(t('again'))}</button></div>${footHTML()}</div>`;
+}
+
+function pausedView() {
+  const state = st.qr.state;
+  const h = state === 'FULL' ? t('fullH') : state === 'OFF' ? t('offH') : t('pausedH');
+  const p = state === 'FULL' ? t('fullP') : state === 'OFF' ? t('offP') : t('pausedP');
+  const ps = products().filter((x) => !x.soldOut).slice(0, 12);
+  return `<div class="s z">
+    <div class="z-top"><div class="shopname">${esc(shopName())}</div><div class="shutter"><div class="sign"><b>${esc(t('pausedSign'))}</b><small>${esc(t('pausedSmall'))}</small></div><div class="h"></div></div></div>
+    ${backToOrderHTML() ? `<div style="padding-top:14px">${backToOrderHTML()}</div>` : ''}
+    <div class="z-body"><h2>${esc(h)}</h2><p>${esc(p)}</p>
+      ${state === 'FULL' ? `<button class="btn ghost" data-act="retry" style="margin-top:6px">${esc(t('tryAgain'))}</button>` : ''}
+      <div class="z-menu">${ps.map((i) => `<div><span>${esc(pName(i))}</span><b>₹${rupees(i.price)}</b></div>`).join('')}</div>
+      <div style="display:flex;justify-content:flex-end;margin-top:8px">${langToggle().replace('class="lang"', 'class="lang light"')}</div></div>
+    ${footHTML()}</div>`;
+}
+
+function messageView(h, p, retry) {
+  return `<div class="s"><div class="center"><h2>${esc(h)}</h2><p>${esc(p)}</p>${retry ? `<button class="btn dark" style="width:auto" data-act="retry">${esc(t('tryAgain'))}</button>` : ''}</div>${footHTML()}</div>`;
+}
+
+// ---------- rendering ----------
+let countdownTimer = 0;
+function show(view, opts = {}) {
+  st.view = view;
+  clearInterval(countdownTimer);
+  let html;
+  if (view === 'menu') html = menuView();
+  else if (view === 'pay') html = payView();
+  else if (view === 'token') html = tokenView(!!opts.fresh);
+  else if (view === 'ready') html = readyView();
+  else if (view === 'done') html = doneView();
+  else if (view === 'paused') html = pausedView();
+  else if (view === 'notfound') html = messageView(t('notFoundH'), t('notFoundP'), false);
+  else if (view === 'neterr') html = messageView(t('errNet'), '', true);
+  app.innerHTML = html;
+  if (!opts.keepScroll) window.scrollTo(0, 0);
+  if (view === 'menu') $('.bar').classList.toggle('show', count() > 0);
+  if (view === 'pay') { const sl = $('[data-slide]'); if (sl) wireSlide(sl); $('#nm').addEventListener('input', (e) => { st.name = e.target.value; }); }
+  if (view === 'token') {
+    countdownTimer = setInterval(() => { const el = $('#countdown'); if (el && st.ov) el.textContent = countdownText(st.ov.order); }, 1000);
+  }
+  document.title = view === 'ready' ? t('readyTitle', bare(st.ov.order.ticketNumber)) : (st.store ? `${st.store.name} · floq` : 'Order · floq');
+}
+
+function refreshMenuList() {
+  const list = $('.list'); if (list) list.innerHTML = listHTML();
+  const bar = $('.bar');
+  if (bar) {
+    bar.querySelector('.cnt').textContent = count();
+    bar.querySelector('.lbl').innerHTML = `<b>₹${rupees(total())}</b>${esc(t('items', count()))}`;
+    bar.classList.toggle('show', count() > 0);
+    bar.classList.remove('bump'); void bar.offsetWidth; bar.classList.add('bump');
+  }
+}
+
+// ---------- actions ----------
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]');
+  if (!b) return;
+  const a = b.dataset.act, id = b.dataset.id;
+  if (a === 'add' || a === 'dec') {
+    st.cart[id] = Math.max(0, Math.min(20, (st.cart[id] || 0) + (a === 'add' ? 1 : -1)));
+    if (!st.cart[id]) delete st.cart[id];
+    saveCart(); refreshMenuList();
+    try { navigator.vibrate && navigator.vibrate(12); } catch (err) { /* no vibration */ }
+  } else if (a === 'cat') {
+    st.cat = b.dataset.c;
+    document.querySelectorAll('.cats button').forEach((x) => x.classList.toggle('on', x.dataset.c === st.cat));
+    $('.list').innerHTML = listHTML();
+  } else if (a === 'lang') {
+    st.lang = b.dataset.l; localStorage.setItem(KEY_LANG, st.lang); document.documentElement.lang = st.lang;
+    show(st.view, { keepScroll: true });
+  } else if (a === 'to-pay') {
+    if (count()) show('pay');
+  } else if (a === 'to-menu') {
+    route(true);
+  } else if (a === 'counter') {
+    if (!b.disabled) placeOrder('COUNTER', b);
+  } else if (a === 'again') {
+    forgetOrder(); st.cart = {}; saveCart();
+    Promise.all([loadStore(), loadMenu()]).catch(() => {}).then(() => route(true));
+  } else if (a === 'show-token') {
+    showOrder();
+  } else if (a === 'retry') {
+    boot();
+  } else if (a === 'upi') {
+    unlockSound();
+  }
+});
+
+function wireSlide(sl) {
+  const k = sl.querySelector('.knob'), f = sl.querySelector('.fill');
+  let x0 = null, dx = 0;
+  const max = () => sl.clientWidth - 72;
+  const set = (v) => { k.style.transform = `translateX(${v}px)`; f.style.width = (v + 72) + 'px'; };
+  const finish = () => {
+    if (sl.classList.contains('done')) return;
+    sl.classList.add('done'); k.style.transform = ''; f.style.width = '';
+    sl.querySelector('.txt').textContent = t('placing');
+    placeOrder('UPI', null, sl);
+  };
+  k.addEventListener('pointerdown', (e) => { if (sl.classList.contains('done')) return; x0 = e.clientX; k.setPointerCapture(e.pointerId); k.style.transition = 'none'; f.style.transition = 'none'; unlockSound(); });
+  k.addEventListener('pointermove', (e) => { if (x0 === null) return; dx = Math.max(0, Math.min(max(), e.clientX - x0)); set(dx); });
+  const up = () => {
+    if (x0 === null) return; x0 = null;
+    if (dx > max() * 0.8) { finish(); return; }
+    k.style.transition = f.style.transition = 'all .35s cubic-bezier(.2,1.4,.4,1)'; dx = 0; set(0);
+  };
+  k.addEventListener('pointerup', up);
+  k.addEventListener('pointercancel', up);
+  k.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight') { e.preventDefault(); unlockSound(); finish(); } });
+}
+
+function resetSlide(sl) {
+  if (!sl) return;
+  sl.classList.remove('done');
+  sl.querySelector('.txt').textContent = t('slide');
+  sl.querySelector('.knob').style.transform = ''; sl.querySelector('.fill').style.width = '';
+}
+
+async function placeOrder(payMode, btn, sl) {
+  if (st.busy) return;
+  st.busy = true; if (btn) btn.disabled = true;
+  const name = (st.name || '').trim();
+  localStorage.setItem(KEY_NAME, name);
+  try {
+    const res = await api(`/stores/${encodeURIComponent(SLUG)}/orders`, {
+      method: 'POST',
+      body: JSON.stringify({ items: lines().map((l) => ({ productId: l.p.id, quantity: l.q })), customerName: name || undefined, payMode }),
+    });
+    st.ov = { order: res.order, store: res.store, waitMinutes: res.waitMinutes };
+    st.orderId = res.order.id;
+    localStorage.setItem(KEY_ORDER, JSON.stringify({ id: res.order.id, at: Date.now() }));
+    st.cart = {}; saveCart();
+    history.replaceState(null, '', `#t=${res.order.id}`);
+    if (payMode === 'UPI' && res.upiUri) {
+      if (sl) sl.querySelector('.txt').textContent = t('opening');
+      setTimeout(() => { show('token', { fresh: true }); }, 350);
+      // Open the customer's UPI app with the exact amount and the token note.
+      setTimeout(() => { location.href = res.upiUri; }, 500);
+    } else {
+      show('token', { fresh: true });
+    }
+    follow();
+  } catch (err) {
+    resetSlide(sl);
+    if (btn) btn.disabled = false;
+    if (err.code === 'ITEM_SOLD_OUT') {
+      await loadMenu().catch(() => {});
+      const gone = Object.keys(st.cart).filter((id) => !byId(id) || byId(id).soldOut);
+      gone.forEach((id) => delete st.cart[id]);
+      saveCart();
+      toast(err.message);
+      show(count() ? 'pay' : 'menu');
+    } else if (err.code && /^QR_/.test(err.code)) {
+      await loadStore().catch(() => {});
+      show('paused');
+    } else {
+      toast(err.status ? err.message : t('errNet'));
+    }
+  } finally {
+    st.busy = false;
+  }
+}
+
+// ---------- live order tracking ----------
+let es = null, poll = 0;
+function follow() {
+  stopFollow();
+  if (!st.orderId) return;
+  if ('EventSource' in window) {
+    es = new EventSource(`${API}/orders/${encodeURIComponent(st.orderId)}/stream`);
+    es.onmessage = (e) => { try { onOrder(JSON.parse(e.data)); } catch (err) { /* ignore */ } };
+    es.onerror = () => { if (es && es.readyState === 2) { es = null; startPoll(); } };
+  } else startPoll();
+}
+function startPoll() { clearInterval(poll); poll = setInterval(refreshOrder, 5000); }
+function stopFollow() { if (es) { es.close(); es = null; } clearInterval(poll); }
+async function refreshOrder() {
+  if (!st.orderId) return;
+  try { onOrder(await api(`/orders/${encodeURIComponent(st.orderId)}`)); }
+  catch (err) { if (err.status === 404) { forgetOrder(); route(true); } }
+}
+
+function onOrder(ov) {
+  if (!ov || !ov.order || ov.order.id !== st.orderId) return;
+  st.ov = ov;
+  const o = ov.order;
+  if (o.status === 'COMPLETED' || o.status === 'CANCELLED') { stopFollow(); }
+  if (o.status === 'READY' && !st.readySeen) { st.readySeen = true; ring(); }
+  if (st.view === 'token' || st.view === 'ready' || st.view === 'done') {
+    if (o.status === 'READY') { if (st.view !== 'ready') show('ready'); }
+    else if (o.status === 'COMPLETED') { forgetOrder(); show('done'); }
+    else show('token', { keepScroll: true });
+  } else if (st.view === 'menu' || st.view === 'paused') {
+    const slot = $('.back-to');
+    if (slot && o.status === 'READY') show('ready');
+  }
+}
+
+function forgetOrder() {
+  stopFollow();
+  localStorage.removeItem(KEY_ORDER);
+  st.orderId = null; st.ov = null; st.readySeen = false;
+  if (location.hash) history.replaceState(null, '', location.pathname);
+}
+
+function showOrder() {
+  if (!st.ov) return;
+  const o = st.ov.order;
+  if (o.status === 'READY') show('ready');
+  else if (o.status === 'COMPLETED') show('done');
+  else show('token');
+}
+
+// Ring + buzz when the order is ready. Browsers only play sound after a tap,
+// so the slide / button unlocks it.
+let audio = null;
+function unlockSound() {
+  try {
+    if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') audio.resume();
+  } catch (e) { audio = null; }
+}
+function ring() {
+  try { navigator.vibrate && navigator.vibrate([300, 120, 300, 120, 600]); } catch (e) { /* none */ }
+  if (!audio) return;
+  const now = audio.currentTime;
+  [0, 0.35, 0.7].forEach((d, i) => {
+    const osc = audio.createOscillator(), g = audio.createGain();
+    osc.type = 'sine'; osc.frequency.value = i === 2 ? 1046 : 880;
+    g.gain.setValueAtTime(0.0001, now + d); g.gain.exponentialRampToValueAtTime(0.4, now + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, now + d + 0.3);
+    osc.connect(g).connect(audio.destination); osc.start(now + d); osc.stop(now + d + 0.32);
+  });
+}
+
+// ---------- loading ----------
+async function loadStore() {
+  const r = await api(`/stores/${encodeURIComponent(SLUG)}`);
+  st.store = r.store; st.qr = r.qr;
+}
+async function loadMenu() {
+  const r = await api(`/stores/${encodeURIComponent(SLUG)}/products`);
+  st.menu = r.menu || [];
+  if (st.cat !== 'ALL' && !st.menu.some((m) => m.category.id === st.cat)) st.cat = 'ALL';
+}
+async function loadTicker() {
+  try { st.ticker = (await api(`/stores/${encodeURIComponent(SLUG)}/ticker`)).lines || []; } catch (e) { st.ticker = []; }
+}
+
+function route(fromAction) {
+  if (!st.store) return;
+  if (st.qr.state !== 'OPEN') show('paused');
+  else show('menu');
+}
+
+async function boot() {
+  if (!SLUG) { show('notfound'); return; }
+  try {
+    await Promise.all([loadStore(), loadMenu(), loadTicker()]);
+  } catch (err) {
+    show(err.status === 404 ? 'notfound' : 'neterr');
+    return;
+  }
+  // Coming back (from the UPI app, a reload, or the link): pick the order up again.
+  const fromHash = (location.hash.match(/t=([\w-]+)/) || [])[1];
+  const saved = load(KEY_ORDER, null);
+  const id = fromHash || (saved && Date.now() - saved.at < 6 * 3600 * 1000 ? saved.id : null);
+  if (id) {
+    try {
+      const ov = await api(`/orders/${encodeURIComponent(id)}`);
+      if (ov.store && ov.store.slug === SLUG && ov.order.status !== 'COMPLETED' && !(ov.order.status === 'CANCELLED' && !fromHash && Date.now() - new Date(ov.order.cancelledAt || 0).getTime() > 30 * 60000)) {
+        st.orderId = id; st.ov = ov; st.readySeen = ov.order.status === 'READY';
+        showOrder(); follow();
+        return;
+      }
+    } catch (e) { /* gone: fall through to the menu */ }
+    forgetOrder();
+  }
+  route();
+}
+
+// Back from the UPI app: check at once instead of waiting for the next push.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (st.orderId) { refreshOrder(); if (!es && !poll) follow(); }
+  else if (st.view === 'menu' || st.view === 'paused') {
+    loadStore().then(() => { if ((st.qr.state === 'OPEN') !== (st.view === 'menu')) route(); }).catch(() => {});
+  }
+});
+
+// Keep the ticker and the shop's state fresh while someone browses.
+setInterval(() => {
+  if (document.visibilityState !== 'visible' || !st.store) return;
+  if (st.view === 'menu') {
+    Promise.all([loadTicker(), loadStore()]).then(() => {
+      if (st.qr.state !== 'OPEN') { show('paused'); return; }
+      const tick = $('.tick'); const html = tickerHTML();
+      if (tick && html) tick.outerHTML = html;
+      const live = $('.live'); if (live) live.innerHTML = `<i></i>${esc(t('live', st.qr.waitMinutes))}`;
+    }).catch(() => {});
+  } else if (st.view === 'paused') {
+    loadStore().then(() => { if (st.qr.state === 'OPEN') loadMenu().then(() => show('menu')); }).catch(() => {});
+  }
+}, 60000);
+
+boot();
+})();
+</script>
+</body>
+</html>

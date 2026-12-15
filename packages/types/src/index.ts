@@ -275,6 +275,12 @@ export interface Order {
   invoiceNumber?: string;
   /** Cash handed over, for change calculation. */
   cashTendered?: number;
+  /** Customer QR order: pays by UPI on their phone, or at the counter. */
+  qrPayMode?: 'UPI' | 'COUNTER';
+  /** Exact UPI amount asked of a QR customer (total + a few paise). */
+  qrExpectedAmount?: number;
+  /** When an unpaid / unaccepted QR order lapses. */
+  expiresAt?: string;
   ticketNumber: string;
   subtotal: number;
   discount: number;
@@ -338,6 +344,18 @@ export interface StoreSettings {
   /** Food: onboarding preferences the queue can grow into (pay-first, call-by,
    *  order types, closed days). */
   servicePrefs?: ServicePrefs;
+  /** QR ordering: customers order from the shop's QR page (/o/<slug>). */
+  qrEnabled?: boolean;
+  /** Ordering stays on but the page shows "order at the counter" for now. */
+  qrPaused?: boolean;
+  /** Offer "pay at the counter" under the UPI slider. */
+  qrPayAtCounter?: boolean;
+  /** Above this many open QR orders the page says "order at the counter". */
+  qrMaxOpenOrders?: number;
+  /** Unpaid / unaccepted QR orders are cancelled after this many minutes. */
+  qrExpiryMinutes?: number;
+  /** Owner's own line in the menu ticker (40 characters). */
+  qrTickerLine?: string;
 }
 
 export interface ServicePrefs {

@@ -14,6 +14,7 @@ import { realtimeService } from './realtimeService';
 import { auditLogger } from './auditLogger';
 import { HttpError } from '../api/middleware/errorHandler';
 import { nextBillNumber } from './billService';
+import { pickQrUpiAmount } from './qrAmount';
 
 export interface CreateOrderParams {
   id?: string;
@@ -47,6 +48,9 @@ export interface CreateOrderParams {
   // Offline sync: when the sale really happened (phone clock), so it lands on
   // the right business day instead of the day it reached the server.
   createdAt?: string;
+  // Customer QR: how the customer will pay and how long an unpaid order waits.
+  qrPayMode?: 'UPI' | 'COUNTER';
+  qrExpiryMinutes?: number;
 }
 
 export class OrderEngine {
@@ -232,18 +236,27 @@ export class OrderEngine {
       // one only when a bill is shared (billService.ensureBillNumber).
       const invoiceNumber: string | null = params.isWholesale ? await nextBillNumber(client, params.storeId) : null;
 
+      // 5c. QR orders: the exact UPI amount (total + a few paise, unique among
+      // this store's open QR orders) and when an unpaid order lapses.
+      const qrExpectedAmount = params.qrPayMode === 'UPI' ? await pickQrUpiAmount(client, params.storeId, total) : null;
+      const expiresAt = params.qrPayMode
+        ? new Date(new Date(now).getTime() + (params.qrExpiryMinutes || 10) * 60000).toISOString()
+        : null;
+
       // 6. Insert Order
       await client.query(
         `INSERT INTO orders (
           id, client_order_id, store_id, business_date, customer_id, source,
           status, payment_status, ticket_number, subtotal, discount, total,
           notes, created_at, accepted_at, preparing_at, ready_at, completed_at, actor_id,
-          pay_method, is_wholesale, credit_customer_id, invoice_number, cash_tendered
+          pay_method, is_wholesale, credit_customer_id, invoice_number, cash_tendered,
+          customer_name, qr_pay_mode, qr_expected_amount, expires_at
         ) VALUES (
           $1, $2, $3, $4, $5, $6,
           $7, $8, $9, $10, $11, $12,
           $13, $14, $15, $16, $17, $18, $19,
-          $20, $21, $22, $23, $24
+          $20, $21, $22, $23, $24,
+          $25, $26, $27, $28
         )`,
         [
           orderId,
@@ -270,6 +283,10 @@ export class OrderEngine {
           params.creditCustomerId || null,
           invoiceNumber,
           params.cashTendered ?? null,
+          params.customerName || null,
+          params.qrPayMode || null,
+          qrExpectedAmount,
+          expiresAt,
         ]
       );
 
@@ -358,6 +375,7 @@ export class OrderEngine {
         clientOrderId,
         storeId: params.storeId,
         customerId: params.customerId || undefined,
+        customerName: params.customerName || undefined,
         source: params.source,
         status: initialStatus,
         paymentStatus,
@@ -366,6 +384,9 @@ export class OrderEngine {
         creditCustomerId: params.creditCustomerId || undefined,
         invoiceNumber: invoiceNumber || undefined,
         cashTendered: params.cashTendered,
+        qrPayMode: params.qrPayMode,
+        qrExpectedAmount: qrExpectedAmount ?? undefined,
+        expiresAt: expiresAt || undefined,
         ticketNumber,
         subtotal,
         discount,
@@ -548,6 +569,9 @@ export class OrderEngine {
       creditCustomerId: row.credit_customer_id || undefined,
       invoiceNumber: row.invoice_number || undefined,
       cashTendered: row.cash_tendered != null ? Number(row.cash_tendered) : undefined,
+      qrPayMode: row.qr_pay_mode || undefined,
+      qrExpectedAmount: row.qr_expected_amount != null ? Number(row.qr_expected_amount) : undefined,
+      expiresAt: row.expires_at ? new Date(row.expires_at).toISOString() : undefined,
       ticketNumber: row.ticket_number,
       subtotal: Number(row.subtotal),
       discount: Number(row.discount || 0),

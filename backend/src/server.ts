@@ -1,4 +1,6 @@
 import express from 'express';
+import fs from 'fs';
+import path from 'path';
 import cors from 'cors';
 import * as Sentry from '@sentry/node';
 import { config } from './config';
@@ -9,6 +11,7 @@ import { authService } from './services/authService';
 import { runMigrations } from './db/migrate';
 import { queryOne } from './db';
 import { createLimits } from './api/middleware/rateLimit';
+import { startQrExpirySweeper } from './services/qrOrdering';
 
 import authRouter from './api/routes/auth';
 import storesRouter from './api/routes/stores';
@@ -27,6 +30,17 @@ import teamRouter from './api/routes/team';
 import invitesRouter from './api/routes/invites';
 import billsRouter from './api/routes/bills';
 import billPagesRouter from './api/routes/billPages';
+
+// The customer QR page, read once at boot. Works from src (tsx, tests) and dist.
+const customerPage: string | null = (() => {
+  const candidates = [
+    path.join(__dirname, '../../apps/customer/index.html'),
+    path.join(process.cwd(), 'apps/customer/index.html'),
+    path.join(process.cwd(), '../apps/customer/index.html'),
+  ];
+  const file = candidates.find((f) => fs.existsSync(f));
+  return file ? fs.readFileSync(file, 'utf8') : null;
+})();
 
 export function createServer() {
   const app = express();
@@ -109,7 +123,21 @@ export function createServer() {
   });
 
   // Public customer & admin routes
-  app.use('/api/public', limits.publicApi, publicRouter);
+  app.post('/api/public/stores/:slug/orders', limits.qrPlaceOrder);
+  app.use('/api/public', limits.qrPublic, publicRouter);
+  // The customer's QR ordering page (apps/customer): one static file that
+  // reads the shop slug from its own path and talks to /api/public.
+  app.get(['/o/:slug', '/o/:slug/'], limits.qrPublic, (req, res) => {
+    if (!customerPage) {
+      res.status(404).send('Not found');
+      return;
+    }
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.send(customerPage);
+  });
   app.use('/api/admin', limits.admin, adminRouter);
   app.use('/api/signup', limits.signup, signupRouter);
   // Invite lookup + accept is public: the invitee has no session yet, and the
@@ -163,6 +191,7 @@ if (require.main === module) {
   runMigrations()
     .then(() => {
       const app = createServer();
+      startQrExpirySweeper();
       app.listen(config.port, '0.0.0.0', () => {
         console.log(`🚀 FLOQ Backend Server running on 0.0.0.0:${config.port} (${config.nodeEnv})`);
       });

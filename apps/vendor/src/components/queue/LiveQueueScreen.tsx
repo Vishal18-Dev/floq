@@ -11,7 +11,15 @@ interface Props {
   orders: Order[];
   typicalPrepMinutes: number;
   onAdvance: (orderId: string, current: OrderStatus) => void;
+  /** QR order's money is in: UPI (alert / soundbox) or cash at the counter. */
+  onQrPaid?: (orderId: string, method: 'UPI' | 'CASH') => void;
+  onCancel?: (orderId: string) => void;
 }
+
+/** A customer QR order that hasn't been paid or accepted yet: it stays out of the kitchen. */
+export const isWaitingQr = (o: Order) => o.source === 'CUSTOMER_QR' && o.status === 'NEW' && o.paymentStatus !== 'SUCCESS';
+const money = (n?: number) => (n === undefined ? '' : Number.isInteger(n) ? `₹${n}` : `₹${n.toFixed(2)}`);
+const minsLeft = (o: Order) => (o.expiresAt ? Math.max(0, Math.ceil((new Date(o.expiresAt).getTime() - Date.now()) / 60000)) : null);
 
 const WAITING: OrderStatus[] = ['NEW', 'ACCEPTED'];
 
@@ -24,7 +32,7 @@ function actionFor(status: OrderStatus): StringKey {
 
 // Live queue — design 4b. One list: ready on top, then late, preparing, new.
 // State is always a word plus a colour.
-export const LiveQueueScreen: React.FC<Props> = ({ orders, typicalPrepMinutes, onAdvance }) => {
+export const LiveQueueScreen: React.FC<Props> = ({ orders, typicalPrepMinutes, onAdvance, onQrPaid, onCancel }) => {
   const { bi, localFont } = useT();
   const [announce, setAnnounce] = useState<string | null>(null);
   const annT = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -33,8 +41,15 @@ export const LiveQueueScreen: React.FC<Props> = ({ orders, typicalPrepMinutes, o
   const startedAt = (o: Order) => o.preparingAt || o.acceptedAt || o.createdAt;
   const isLate = (o: Order) => o.status !== 'READY' && getElapsedMinutes(startedAt(o)) >= typicalPrepMinutes;
   const rank = (o: Order) => (o.status === 'READY' ? 0 : isLate(o) ? 1 : o.status === 'PREPARING' ? 2 : 3);
+  // Re-render every 30 s so waits and expiry minutes stay current.
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 30000);
+    return () => clearInterval(t);
+  }, []);
+  const waitingQr = orders.filter(isWaitingQr).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const active = orders
-    .filter((o) => ['NEW', 'ACCEPTED', 'PREPARING', 'READY'].includes(o.status))
+    .filter((o) => ['NEW', 'ACCEPTED', 'PREPARING', 'READY'].includes(o.status) && !isWaitingQr(o))
     .sort((a, b) => rank(a) - rank(b) || a.ticketNumber.localeCompare(b.ticketNumber, undefined, { numeric: true }));
 
   const advance = (o: Order) => {
@@ -95,7 +110,7 @@ export const LiveQueueScreen: React.FC<Props> = ({ orders, typicalPrepMinutes, o
       ) : null}
 
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.list}>
-        {active.length === 0 ? (
+        {active.length === 0 && waitingQr.length === 0 ? (
           <View style={styles.empty}>
             <Text style={styles.emptyTitle}>Queue is clear.</Text>
             <Text style={styles.summary}>New orders appear here.</Text>
@@ -112,13 +127,17 @@ export const LiveQueueScreen: React.FC<Props> = ({ orders, typicalPrepMinutes, o
                 <View style={styles.cardTop}>
                   <Text style={styles.token}>{o.ticketNumber}</Text>
                   <Text style={[styles.chip, chipStyle]}>{chip}</Text>
+                  {o.source === 'CUSTOMER_QR' ? <Text style={[styles.chip, styles.chipQr]}>QR</Text> : null}
                   <View style={styles.time}>
                     <Icon name="clock" size={16} color={late ? palette.accentRamp[600] : palette.neutral[600]} />
                     <Text style={[styles.timeText, late && styles.timeLate]}>{getElapsedMinutes(startedAt(o))} min</Text>
                   </View>
                 </View>
                 <View style={styles.cardMid}>
-                  <Text style={styles.items}>{o.items.map((i) => `${i.quantity} ${i.productNameSnapshot}`).join(', ')}</Text>
+                  <Text style={styles.items}>
+                    {o.items.map((i) => `${i.quantity} ${i.productNameSnapshot}`).join(', ')}
+                    {o.customerName ? ` · ${o.customerName}` : ''}
+                  </Text>
                   <Text style={styles.amount}>{formatINR(o.total)}{o.payMethod ? ` · ${o.payMethod === 'UPI' ? 'UPI' : 'Cash'}` : ''}</Text>
                 </View>
                 <TouchableOpacity style={[styles.btn, ready && styles.btnReady]} activeOpacity={0.85} onPress={() => advance(o)}>
@@ -129,6 +148,56 @@ export const LiveQueueScreen: React.FC<Props> = ({ orders, typicalPrepMinutes, o
             );
           })
         )}
+
+        {waitingQr.length > 0 ? (
+          <View style={{ gap: 8, marginTop: active.length ? 8 : 0 }}>
+            <Text style={styles.section}>NOT YET IN KITCHEN · {waitingQr.length}</Text>
+            {waitingQr.map((o) => {
+              const upi = o.qrPayMode !== 'COUNTER';
+              const left = minsLeft(o);
+              return (
+                <View key={o.id} style={[styles.card, styles.cardWaiting]}>
+                  <View style={styles.cardTop}>
+                    <Text style={styles.token}>{o.ticketNumber}</Text>
+                    <Text style={[styles.chip, styles.chipQr]}>QR</Text>
+                    <Text style={[styles.chip, styles.chipUnpaid]}>{upi ? 'Waiting for UPI' : 'Pays at counter'}</Text>
+                  </View>
+                  <Text style={styles.items}>
+                    {o.items.map((i) => `${i.quantity} ${i.productNameSnapshot}`).join(', ')}
+                    {o.customerName ? ` · ${o.customerName}` : ''}
+                  </Text>
+                  <Text style={styles.muted14}>
+                    {upi ? `Expect exactly ${money(o.qrExpectedAmount)} · note FLOQ-${o.ticketNumber.replace(/\W/g, '')}` : `Collect ${money(o.total)} at the counter`}
+                    {left !== null ? ` · cancels in ${left} min` : ''}
+                  </Text>
+                  {upi ? (
+                    <Text style={styles.muted14}>Only your soundbox, UPI app or bank counts. Never a customer's screenshot.</Text>
+                  ) : null}
+                  <View style={styles.qrBtns}>
+                    {upi ? (
+                      <TouchableOpacity style={[styles.btn, styles.btnReady, { flex: 1 }]} activeOpacity={0.85} onPress={() => onQrPaid?.(o.id, 'UPI')}>
+                        <Text style={styles.btnText}>Got {money(o.qrExpectedAmount)}, mark paid</Text>
+                      </TouchableOpacity>
+                    ) : (
+                      <>
+                        <TouchableOpacity style={[styles.btn, styles.btnReady, { flex: 1 }]} activeOpacity={0.85} onPress={() => onQrPaid?.(o.id, 'CASH')}>
+                          <Text style={styles.btnText}>Got cash</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity style={[styles.btn, styles.btnReady, { flex: 1 }]} activeOpacity={0.85} onPress={() => onQrPaid?.(o.id, 'UPI')}>
+                          <Text style={styles.btnText}>Got UPI</Text>
+                        </TouchableOpacity>
+                      </>
+                    )}
+                    <TouchableOpacity style={styles.btn} activeOpacity={0.85} onPress={() => onCancel?.(o.id)}>
+                      <Text style={styles.btnText}>Cancel</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              );
+            })}
+            <Text style={styles.muted14}>Unpaid QR orders stay out of the kitchen and cancel themselves when time runs out.</Text>
+          </View>
+        ) : null}
       </ScrollView>
     </View>
   );
@@ -165,4 +234,9 @@ const styles = StyleSheet.create({
   btn: { borderRadius: 14, minHeight: 52, backgroundColor: palette.bg, justifyContent: 'center', paddingHorizontal: 16 },
   btnReady: { borderRadius: 14, backgroundColor: palette.highlight },
   btnText: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 16, color: palette.ink },
+  section: { fontFamily: fonts.semibold, fontSize: 13, letterSpacing: 0.8, color: palette.neutral[600], paddingTop: 4 },
+  cardWaiting: { borderWidth: 1.5, borderColor: palette.surface, borderStyle: 'dashed' },
+  chipQr: { borderRadius: 8, backgroundColor: palette.ink, color: palette.bg },
+  chipUnpaid: { borderRadius: 8, backgroundColor: palette.accentRamp[100], color: palette.accentRamp[600] },
+  qrBtns: { flexDirection: 'row', gap: 8 },
 });

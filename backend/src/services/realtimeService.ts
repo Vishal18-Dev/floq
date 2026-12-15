@@ -4,6 +4,20 @@ import { RealtimeEvent, RealtimeEventType } from '@floq/types';
 
 export class RealtimeService {
   private clients: Map<string, Set<Response>> = new Map();
+  // In-process listeners (customer order pages): they get told that something
+  // in the store changed, never the event itself, which carries other
+  // customers' orders.
+  private listeners: Map<string, Set<(type: RealtimeEventType) => void>> = new Map();
+
+  public listen(storeId: string, fn: (type: RealtimeEventType) => void): () => void {
+    if (!this.listeners.has(storeId)) this.listeners.set(storeId, new Set());
+    const set = this.listeners.get(storeId)!;
+    set.add(fn);
+    return () => {
+      set.delete(fn);
+      if (set.size === 0) this.listeners.delete(storeId);
+    };
+  }
 
   public subscribe(storeId: string, res: Response): void {
     if (!this.clients.has(storeId)) {
@@ -31,6 +45,17 @@ export class RealtimeService {
   }
 
   public emit(storeId: string, event: Partial<RealtimeEvent> & { type: RealtimeEventType }): void {
+    const fns = this.listeners.get(storeId);
+    if (fns) {
+      for (const fn of fns) {
+        try {
+          fn(event.type);
+        } catch {
+          // a broken page must never break the owner's stream
+        }
+      }
+    }
+
     const storeClients = this.clients.get(storeId);
     if (!storeClients || storeClients.size === 0) return;
 

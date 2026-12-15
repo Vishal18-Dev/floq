@@ -448,6 +448,14 @@ class NativeApiClient {
     });
   }
 
+  /** A QR order's money is in (UPI alert / soundbox, or cash at the counter): send it to the kitchen. */
+  public async markQrPaid(id: string, method: 'UPI' | 'CASH' = 'UPI'): Promise<{ order: Order }> {
+    return this.request(`/orders/${id}/qr-paid`, {
+      method: 'POST',
+      body: JSON.stringify({ method }),
+    });
+  }
+
   // Retail — credit book (Dues screen) and shop orders.
   public async getCustomers(): Promise<{ customers: CreditCustomer[] }> {
     return this.request('/retail/customers');
