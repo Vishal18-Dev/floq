@@ -234,7 +234,7 @@ const T = {
     counterH: 'Show this token at the counter', counterP: 'Pay there. The kitchen starts your order once the counter accepts it.',
     readyH1: 'Aapka order', readyH2: 'ready hai!', collect: (n) => (n ? `Collect it at the counter, ${n}` : 'Collect it at the counter'),
     again: 'Order something else', done: 'Enjoy your food!', doneP: 'Thanks for ordering with your phone.',
-    expiredH: 'No payment came through', expiredP: (m) => `We didn't see your money in ${m} minutes, so this order was cancelled and never reached the kitchen. If money left your account, show this screen at the counter.`,
+    expiredH: 'No payment came through', expiredP: (m) => `We didn't see your money in ${m} minutes, so this order was cancelled and never reached the kitchen. Already paid? Keep this page open: when the shop's phone sees your payment, this token comes back as PAID. Or show this screen at the counter.`,
     shopCancelH: 'The shop cancelled this order', shopCancelP: 'If you already paid, show this screen at the counter to get your money back.',
     pausedSign: 'Counter pe order karo', pausedSmall: 'Please order at the counter',
     pausedH: 'Phone orders are paused', pausedP: 'Nothing you pay here would reach the kitchen right now, so walk up and order. The menu is below for reference.',
@@ -265,7 +265,7 @@ const T = {
     counterH: 'यह टोकन काउंटर पर दिखाएँ', counterP: 'वहीं पैसे दें। काउंटर के मानते ही किचन आपका ऑर्डर बनाना शुरू करेगा।',
     readyH1: 'आपका ऑर्डर', readyH2: 'तैयार है!', collect: (n) => (n ? `काउंटर से ले लीजिए, ${n}` : 'काउंटर से ले लीजिए'),
     again: 'और कुछ ऑर्डर करें', done: 'खाने का मज़ा लीजिए!', doneP: 'फ़ोन से ऑर्डर करने के लिए धन्यवाद।',
-    expiredH: 'पेमेंट नहीं आया', expiredP: (m) => `${m} मिनट में आपके पैसे नहीं दिखे, इसलिए ऑर्डर रद्द हो गया और किचन तक नहीं पहुँचा। अगर पैसे कट गए हों तो यह स्क्रीन काउंटर पर दिखाएँ।`,
+    expiredH: 'पेमेंट नहीं आया', expiredP: (m) => `${m} मिनट में आपके पैसे नहीं दिखे, इसलिए ऑर्डर रद्द हो गया और किचन तक नहीं पहुँचा। पैसे दे दिए? यह पेज खुला रखें: दुकान के फ़ोन पर पेमेंट दिखते ही यह टोकन PAID हो जाएगा। या यह स्क्रीन काउंटर पर दिखाएँ।`,
     shopCancelH: 'दुकान ने यह ऑर्डर रद्द किया', shopCancelP: 'अगर आपने पैसे दे दिए हैं, तो पैसे वापस लेने के लिए यह स्क्रीन काउंटर पर दिखाएँ।',
     pausedSign: 'काउंटर पे ऑर्डर करो', pausedSmall: 'Please order at the counter',
     pausedH: 'फ़ोन से ऑर्डर अभी बंद है', pausedP: 'अभी यहाँ दिए पैसे किचन तक नहीं पहुँचेंगे, इसलिए काउंटर पर जाकर ऑर्डर करें। मेन्यू नीचे है।',
@@ -648,7 +648,11 @@ function follow() {
     es.onerror = () => { if (es && es.readyState === 2) { es = null; startPoll(); } };
   } else startPoll();
 }
-function startPoll() { clearInterval(poll); poll = setInterval(refreshOrder, 5000); }
+function startPoll(ms = 5000) { clearInterval(poll); poll = setInterval(refreshOrder, ms); }
+// An order that expired unpaid can still come back for 2 hours: the shop's
+// phone may have been offline when the customer's money arrived.
+const REVIVE_MS = 2 * 3600 * 1000;
+const revivable = (o) => o.status === 'CANCELLED' && o.cancelReason === 'EXPIRED' && Date.now() - new Date(o.cancelledAt || 0).getTime() < REVIVE_MS;
 function stopFollow() { if (es) { es.close(); es = null; } clearInterval(poll); }
 async function refreshOrder() {
   if (!st.orderId) return;
@@ -660,7 +664,9 @@ function onOrder(ov) {
   if (!ov || !ov.order || ov.order.id !== st.orderId) return;
   st.ov = ov;
   const o = ov.order;
-  if (o.status === 'COMPLETED' || o.status === 'CANCELLED') { stopFollow(); }
+  if (o.status === 'COMPLETED' || (o.status === 'CANCELLED' && !revivable(o))) stopFollow();
+  else if (revivable(o) && !poll) { if (es) { es.close(); es = null; } startPoll(10000); }
+  else if (!revivable(o) && poll && o.status !== 'CANCELLED' && 'EventSource' in window && !es) follow();
   if (o.status === 'READY' && !st.readySeen) { st.readySeen = true; ring(); }
   if (st.view === 'token' || st.view === 'ready' || st.view === 'done') {
     if (o.status === 'READY') { if (st.view !== 'ready') show('ready'); }
@@ -743,7 +749,7 @@ async function boot() {
   if (id) {
     try {
       const ov = await api(`/orders/${encodeURIComponent(id)}`);
-      if (ov.store && ov.store.slug === SLUG && ov.order.status !== 'COMPLETED' && !(ov.order.status === 'CANCELLED' && !fromHash && Date.now() - new Date(ov.order.cancelledAt || 0).getTime() > 30 * 60000)) {
+      if (ov.store && ov.store.slug === SLUG && ov.order.status !== 'COMPLETED' && !(ov.order.status === 'CANCELLED' && !fromHash && !revivable(ov.order))) {
         st.orderId = id; st.ov = ov; st.readySeen = ov.order.status === 'READY';
         showOrder(); follow();
         return;

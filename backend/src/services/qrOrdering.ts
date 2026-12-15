@@ -5,6 +5,7 @@ import { orderEngine } from './orderEngine';
 import { paymentEngine } from './paymentEngine';
 import { subscriptionService } from './subscriptionService';
 import { auditLogger } from './auditLogger';
+import { realtimeService } from './realtimeService';
 import { HttpError } from '../api/middleware/errorHandler';
 
 /**
@@ -184,25 +185,44 @@ export async function publicOrderView(orderId: string) {
   };
 }
 
+/** How long after expiring a QR order can still be revived by its payment. */
+export const QR_REVIVE_WINDOW_MS = 2 * 3600000;
+
 /**
  * The QR order's money is in: confirm its payment and send it to the kitchen.
  * Used by the owner's "Mark paid" / "Got cash" taps and by the UPI alert match.
+ *
+ * An order that expired unpaid is revived here: the money did arrive, only
+ * late (the customer was slow, or the shop's phone was offline and its alert
+ * reached us after the expiry). Orders the shop cancelled stay cancelled.
  */
-export async function markQrPaid(orderId: string, storeId: string, opts: { actorId?: string; method?: 'UPI' | 'CASH'; reference?: string; auto?: boolean } = {}): Promise<Order> {
+export async function markQrPaid(
+  orderId: string,
+  storeId: string,
+  opts: { actorId?: string; method?: 'UPI' | 'CASH'; reference?: string; auto?: boolean } = {}
+): Promise<Order> {
   const order = await orderEngine.getOrderById(orderId);
   if (!order || order.storeId !== storeId) throw new HttpError(404, 'ORDER_NOT_FOUND', 'Order not found');
   if (order.source !== 'CUSTOMER_QR') throw new HttpError(400, 'NOT_QR_ORDER', 'Only QR orders are confirmed here');
-  if (order.status === 'CANCELLED') throw new HttpError(409, 'ORDER_CANCELLED', 'This order was cancelled. Make a new bill at the counter.');
+  const expired = order.status === 'CANCELLED' && order.cancellationReason === 'QR_EXPIRED';
+  if (order.status === 'CANCELLED' && !expired) {
+    throw new HttpError(409, 'ORDER_CANCELLED', 'This order was cancelled. Make a new bill at the counter.');
+  }
+  if (expired && order.cancelledAt && Date.now() - new Date(order.cancelledAt).getTime() > QR_REVIVE_WINDOW_MS) {
+    throw new HttpError(409, 'ORDER_CANCELLED', 'This order expired over 2 hours ago. Make a new bill at the counter.');
+  }
 
+  const method = opts.method || 'UPI';
   if (order.paymentStatus !== 'SUCCESS') {
-    const method = opts.method || 'UPI';
     const pending = await queryOne("SELECT id, method FROM payments WHERE order_id = $1 AND status = 'PENDING' ORDER BY created_at DESC LIMIT 1", [orderId]);
     if (pending && pending.method === method) {
       await paymentEngine.confirmPayment(pending.id, opts.reference, opts.actorId);
     } else {
-      // Paid another way than first planned (e.g. UPI order paid in cash at the counter).
+      // Paid another way than first planned (e.g. UPI order paid in cash at
+      // the counter), or the first payment lapsed with the order.
       if (pending) await query("UPDATE payments SET status = 'FAILED', updated_at = $1 WHERE id = $2", [new Date().toISOString(), pending.id]);
-      await paymentEngine.createPayment(orderId, order.total, method, { actorId: opts.actorId });
+      const amount = method === 'UPI' && order.qrExpectedAmount ? order.qrExpectedAmount : order.total;
+      await paymentEngine.createPayment(orderId, amount, method, { actorId: opts.actorId });
       if (method !== 'CASH') {
         const fresh = await queryOne("SELECT id FROM payments WHERE order_id = $1 AND status = 'PENDING' ORDER BY created_at DESC LIMIT 1", [orderId]);
         if (fresh) await paymentEngine.confirmPayment(fresh.id, opts.reference, opts.actorId);
@@ -211,39 +231,84 @@ export async function markQrPaid(orderId: string, storeId: string, opts: { actor
     await query('UPDATE orders SET pay_method = $1 WHERE id = $2', [method, orderId]);
   }
 
-  if (order.status === 'NEW') {
-    await auditLogger.log({
-      actorId: opts.actorId || 'SYSTEM',
-      actorRole: opts.auto ? undefined : 'STAFF',
-      storeId,
-      action: opts.auto ? 'QR_PAYMENT_AUTO_MATCHED' : 'QR_PAYMENT_MARKED',
-      entityType: 'ORDER',
-      entityId: orderId,
-      amount: order.qrExpectedAmount ?? order.total,
-      details: { ticketNumber: order.ticketNumber, method: opts.method || 'UPI' },
-    });
-    return orderEngine.updateOrderStatus(orderId, storeId, 'ACCEPTED');
-  }
-  return (await orderEngine.getOrderById(orderId))!;
+  if (order.status !== 'NEW' && !expired) return (await orderEngine.getOrderById(orderId))!;
+
+  await auditLogger.log({
+    actorId: opts.actorId || 'SYSTEM',
+    actorRole: opts.auto ? undefined : 'STAFF',
+    storeId,
+    action: expired ? 'QR_ORDER_REVIVED_LATE_PAYMENT' : opts.auto ? 'QR_PAYMENT_AUTO_MATCHED' : 'QR_PAYMENT_MARKED',
+    entityType: 'ORDER',
+    entityId: orderId,
+    amount: order.qrExpectedAmount ?? order.total,
+    details: { ticketNumber: order.ticketNumber, method, auto: !!opts.auto },
+  });
+
+  if (!expired) return orderEngine.updateOrderStatus(orderId, storeId, 'ACCEPTED');
+
+  // CANCELLED -> ACCEPTED is outside the normal state machine on purpose: only
+  // an expired, now-paid QR order comes back, straight into the kitchen.
+  const now = new Date().toISOString();
+  await query(
+    "UPDATE orders SET status = 'ACCEPTED', accepted_at = $1, cancelled_at = NULL, cancellation_reason = NULL WHERE id = $2 AND store_id = $3",
+    [now, orderId, storeId]
+  );
+  const revived = (await orderEngine.getOrderById(orderId))!;
+  realtimeService.emit(storeId, { type: 'ORDER_UPDATED', order: revived, previousStatus: 'CANCELLED' });
+  return revived;
 }
 
 /**
  * The owner's phone saw a "money received" alert from their UPI app. Match it
- * to exactly one waiting QR order by amount (unique to the paisa) and, when the
- * alert carries it, the FLOQ-<token> note. No match or two matches: nothing
- * happens and the owner confirms by hand.
+ * to exactly one QR order by amount (unique to the paisa) and, when the alert
+ * carries it, the FLOQ-<token> note. A waiting order wins; failing that, one
+ * that expired in the last 2 hours (the alert was late or queued offline). An
+ * order placed after the alert can't be what it paid for. Each alert counts
+ * once (reference). No match or two matches: nothing happens, and the owner
+ * confirms by hand.
  */
-export async function matchUpiAlert(storeId: string, alert: { amount: number; note?: string; reference?: string; actorId?: string }) {
+export async function matchUpiAlert(
+  storeId: string,
+  alert: { amount: number; note?: string; reference?: string; receivedAt?: string; actorId?: string }
+) {
+  if (alert.reference) {
+    const seen = await queryOne(
+      'SELECT p.id FROM payments p JOIN orders o ON o.id = p.order_id WHERE o.store_id = $1 AND p.provider_reference = $2 LIMIT 1',
+      [storeId, alert.reference]
+    );
+    if (seen) return { matched: false as const, duplicate: true, candidates: 0 };
+  }
+
+  const now = Date.now();
+  let at = alert.receivedAt ? new Date(alert.receivedAt).getTime() : now;
+  if (!isFinite(at) || at > now) at = now;
+  // Phone and server clocks differ a little: allow 2 minutes.
+  const placedBy = new Date(at + 2 * 60000).toISOString();
   const cents = Math.round(alert.amount * 100);
-  const rows = await query(
-    `SELECT id, ticket_number, qr_expected_amount FROM orders
+  const token = /FLOQ-?\s*([A-Za-z0-9]+)/i.exec(alert.note || '')?.[1];
+
+  const pick = (rows: any[]) => {
+    let hits = rows.filter((r: any) => Math.round(Number(r.qr_expected_amount) * 100) === cents && r.created_at <= placedBy);
+    if (token && hits.length > 1) hits = hits.filter((r: any) => bareToken(r.ticket_number).toUpperCase() === token.toUpperCase());
+    return hits;
+  };
+
+  const waiting = await query(
+    `SELECT id, ticket_number, qr_expected_amount, created_at FROM orders
       WHERE store_id = $1 AND source = 'CUSTOMER_QR' AND status = 'NEW' AND payment_status = 'PENDING'
         AND qr_pay_mode = 'UPI' AND qr_expected_amount IS NOT NULL`,
     [storeId]
   );
-  let hits = rows.filter((r: any) => Math.round(Number(r.qr_expected_amount) * 100) === cents);
-  const token = /FLOQ-?\s*([A-Za-z0-9]+)/i.exec(alert.note || '')?.[1];
-  if (token && hits.length > 1) hits = hits.filter((r: any) => bareToken(r.ticket_number).toUpperCase() === token.toUpperCase());
+  let hits = pick(waiting);
+  if (hits.length === 0) {
+    const lapsed = await query(
+      `SELECT id, ticket_number, qr_expected_amount, created_at FROM orders
+        WHERE store_id = $1 AND source = 'CUSTOMER_QR' AND status = 'CANCELLED' AND cancellation_reason = 'QR_EXPIRED'
+          AND qr_pay_mode = 'UPI' AND qr_expected_amount IS NOT NULL AND cancelled_at >= $2`,
+      [storeId, new Date(now - QR_REVIVE_WINDOW_MS).toISOString()]
+    );
+    hits = pick(lapsed);
+  }
   if (hits.length !== 1) return { matched: false as const, candidates: hits.length };
   const order = await markQrPaid(hits[0].id, storeId, { actorId: alert.actorId, method: 'UPI', reference: alert.reference, auto: true });
   return { matched: true as const, order };

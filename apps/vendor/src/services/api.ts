@@ -456,6 +456,14 @@ class NativeApiClient {
     });
   }
 
+  /** The phone saw a UPI "money received" alert: confirm the QR order it matches, if any. */
+  public async reportUpiAlert(alert: { amount: number; note?: string; reference: string; receivedAt: string }): Promise<{ matched: boolean; duplicate?: boolean; order?: Order }> {
+    return this.request('/orders/upi-alert', {
+      method: 'POST',
+      body: JSON.stringify(alert),
+    });
+  }
+
   // Retail — credit book (Dues screen) and shop orders.
   public async getCustomers(): Promise<{ customers: CreditCustomer[] }> {
     return this.request('/retail/customers');

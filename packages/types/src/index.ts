@@ -293,6 +293,8 @@ export interface Order {
   readyAt?: string | null;
   completedAt?: string | null;
   cancelledAt?: string | null;
+  /** Why it was cancelled; QR_EXPIRED = a QR order nobody paid in time. */
+  cancellationReason?: string;
 }
 
 export interface Payment {

@@ -118,6 +118,8 @@ const UpiAlertSchema = z.object({
   amount: z.number().positive().max(1000000),
   note: z.string().max(200).optional(),
   reference: z.string().max(80).optional(),
+  // When the phone saw the alert (it may reach us late, after an offline spell).
+  receivedAt: z.string().datetime().optional(),
 });
 router.post('/upi-alert', async (req: AuthenticatedRequest, res: Response, next) => {
   try {

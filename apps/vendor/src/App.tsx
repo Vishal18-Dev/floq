@@ -27,6 +27,7 @@ import { syncEngine } from './services/sync';
 import { NativeStorageService } from './services/storage';
 import { voiceService } from './services/voice';
 import { realtimeClient } from './services/realtimeClient';
+import { paymentAlerts } from './services/paymentAlerts';
 
 import { useAppFonts } from './theme/fonts';
 import { palette, fonts } from './theme';
@@ -125,13 +126,20 @@ export default function App() {
         upsertOrder(event.order);
         // A customer's QR order just got paid (alert match or another phone's
         // tap): call it out, it is now in the kitchen.
-        if (event.order.source === 'CUSTOMER_QR' && event.type === 'ORDER_UPDATED' && event.previousStatus === 'NEW' && event.order.status === 'ACCEPTED') {
+        // (CANCELLED -> ACCEPTED: an expired order whose late payment just arrived.)
+        if (event.order.source === 'CUSTOMER_QR' && event.type === 'ORDER_UPDATED' && (event.previousStatus === 'NEW' || event.previousStatus === 'CANCELLED') && event.order.status === 'ACCEPTED') {
           voiceService.announceNewOrder(event.order);
         }
       }
     });
     return () => unsub();
   }, [isAuthenticated, loadAll, upsertOrder]);
+
+  // Confirm QR payments from the phone's UPI alerts (food mode, once allowed).
+  // Alerts that arrive offline wait on the phone and go when the network is back.
+  useEffect(() => {
+    if (isAuthenticated && settings?.qrEnabled) paymentAlerts.start();
+  }, [isAuthenticated, settings?.qrEnabled]);
 
   // A bill that timed out may still have been saved. Retrying the same cart
   // reuses its order id, so the server hands back that sale instead of billing twice.
