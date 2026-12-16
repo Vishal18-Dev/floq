@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet, Alert, Linking, Share } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet, Alert, Linking, Share, AppState } from 'react-native';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import { IS_PLAY_BUILD } from '../../services/storeBuild';
@@ -9,6 +9,7 @@ import { useCatalogStore } from '../../store/useCatalogStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { api, SubscriptionStatus } from '../../services/api';
 import { voiceService } from '../../services/voice';
+import { paymentAlerts, SeenAlert } from '../../services/paymentAlerts';
 import { INR, entries, daysLeft, retailPrefs } from '../../services/retail';
 import type { SecondaryLanguage } from '../../i18n/strings';
 import type { ServicePrefs, StoreSettings } from '@floq/types';
@@ -408,6 +409,7 @@ function QrSection({ save, settings, slug, storeName }: { save: (u: Partial<Stor
               </TouchableOpacity>
             </View>
           </View>
+          <AutoConfirmSetup />
           {link ? (
             <NavRow
               title="Share your QR ordering link"
@@ -418,6 +420,68 @@ function QrSection({ save, settings, slug, storeName }: { save: (u: Partial<Stor
         </>
       ) : null}
     </Section>
+  );
+}
+
+// Auto-confirm: floq reads the "money received" alert from the owner's UPI app
+// and sends the matching QR order to the kitchen (o4 in the QR designs).
+function AutoConfirmSetup() {
+  const [, refresh] = useState(0);
+  const [seen, setSeen] = useState<SeenAlert | null>(paymentAlerts.lastSeen());
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') refresh((n) => n + 1); });
+    const off = paymentAlerts.onSeen((a) => setSeen(a));
+    return () => { sub.remove(); off(); };
+  }, []);
+
+  if (!paymentAlerts.available) {
+    return (
+      <View style={[styles.rowCol, styles.rule]}>
+        <RowText title="Confirm payments automatically" sub="Needs the latest floq app from the store. Until then, tap “Mark paid” when your soundbox rings." />
+      </View>
+    );
+  }
+  const access = paymentAlerts.isEnabled();
+  const battery = paymentAlerts.batteryOk();
+  const waiting = paymentAlerts.queued();
+  const step = (done: boolean, title: string, sub: string, cta: string, onPress: () => void) => (
+    <TouchableOpacity style={[styles.row, styles.rule]} onPress={onPress} disabled={done} accessibilityRole="button">
+      <RowText title={`${done ? '✓ ' : ''}${title}`} sub={sub} />
+      {done ? null : <Text style={styles.chev}>{cta} ›</Text>}
+    </TouchableOpacity>
+  );
+  return (
+    <>
+      <View style={[styles.rowCol, styles.rule]}>
+        <RowText
+          title="Confirm payments automatically"
+          sub="floq reads the “money received” alert from your UPI app and sends the matching QR order to the kitchen. Your money still goes straight to your own account."
+        />
+      </View>
+      {step(access, 'Allow floq to read payment alerts', access ? 'On. floq only keeps alerts from UPI apps that show an amount.' : 'Android asks once. Find floq in the list and switch it on.', 'Allow', () => {
+        paymentAlerts.openAccessSettings();
+      })}
+      {step(battery, 'Keep floq running', battery ? 'Battery saver is off for floq.' : 'Battery saver can stop the alert check, mostly on Xiaomi, Oppo, Vivo and Realme. Set floq to “No restrictions”.', 'Open', () => {
+        paymentAlerts.openBatterySettings();
+      })}
+      <View style={[styles.rowCol, styles.rule]}>
+        <RowText
+          title="Test with ₹1"
+          sub={
+            seen
+              ? `Seen ₹${Number.isInteger(seen.amount) ? seen.amount : seen.amount.toFixed(2)} in ${seen.app} at ${new Date(seen.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}${seen.matched ? ` · confirmed token ${seen.ticket}` : ''}. It works.`
+              : access
+                ? 'Pay ₹1 to your own shop QR from another phone. It should show up here within a few seconds.'
+                : 'Allow payment alerts first.'
+          }
+        />
+        {waiting > 0 ? (
+          <Text style={{ fontFamily: fonts.body, fontSize: 14, color: palette.neutral[600] }}>
+            {waiting} payment{waiting === 1 ? '' : 's'} waiting for internet. They are confirmed as soon as you are back online, even if the order timed out.
+          </Text>
+        ) : null}
+      </View>
+    </>
   );
 }
 

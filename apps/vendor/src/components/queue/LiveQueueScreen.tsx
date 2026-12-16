@@ -48,6 +48,10 @@ export const LiveQueueScreen: React.FC<Props> = ({ orders, typicalPrepMinutes, o
     return () => clearInterval(t);
   }, []);
   const waitingQr = orders.filter(isWaitingQr).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  // Expired unpaid in the last 30 min: a customer may still walk up with proof.
+  const lapsed = orders.filter(
+    (o) => o.source === 'CUSTOMER_QR' && o.status === 'CANCELLED' && o.cancellationReason === 'QR_EXPIRED' && o.cancelledAt && Date.now() - new Date(o.cancelledAt).getTime() < 30 * 60000
+  );
   const active = orders
     .filter((o) => ['NEW', 'ACCEPTED', 'PREPARING', 'READY'].includes(o.status) && !isWaitingQr(o))
     .sort((a, b) => rank(a) - rank(b) || a.ticketNumber.localeCompare(b.ticketNumber, undefined, { numeric: true }));
@@ -110,7 +114,7 @@ export const LiveQueueScreen: React.FC<Props> = ({ orders, typicalPrepMinutes, o
       ) : null}
 
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.list}>
-        {active.length === 0 && waitingQr.length === 0 ? (
+        {active.length === 0 && waitingQr.length === 0 && lapsed.length === 0 ? (
           <View style={styles.empty}>
             <Text style={styles.emptyTitle}>Queue is clear.</Text>
             <Text style={styles.summary}>New orders appear here.</Text>
@@ -196,6 +200,26 @@ export const LiveQueueScreen: React.FC<Props> = ({ orders, typicalPrepMinutes, o
               );
             })}
             <Text style={styles.muted14}>Unpaid QR orders stay out of the kitchen and cancel themselves when time runs out.</Text>
+          </View>
+        ) : null}
+
+        {lapsed.length > 0 ? (
+          <View style={{ gap: 8, marginTop: 8 }}>
+            <Text style={styles.section}>EXPIRED UNPAID · LAST 30 MIN</Text>
+            {lapsed.map((o) => (
+              <View key={o.id} style={[styles.card, { gap: 8 }]}>
+                <View style={styles.cardTop}>
+                  <Text style={[styles.token, { fontSize: 22, lineHeight: 26 }]}>{o.ticketNumber}</Text>
+                  <Text style={[styles.muted14, { flex: 1 }]}>
+                    {o.items.map((i) => `${i.quantity} ${i.productNameSnapshot}`).join(', ')} · {money(o.qrExpectedAmount ?? o.total)}
+                  </Text>
+                </View>
+                <Text style={styles.muted14}>Paid late? If your soundbox or UPI app shows {money(o.qrExpectedAmount ?? o.total)}, send it to the kitchen.</Text>
+                <TouchableOpacity style={styles.btn} activeOpacity={0.85} onPress={() => onQrPaid?.(o.id, 'UPI')}>
+                  <Text style={styles.btnText}>Got {money(o.qrExpectedAmount ?? o.total)}, mark paid</Text>
+                </TouchableOpacity>
+              </View>
+            ))}
           </View>
         ) : null}
       </ScrollView>

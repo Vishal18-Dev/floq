@@ -7,6 +7,7 @@ import { seedDatabase } from '../src/db/seed';
 import { query, queryOne } from '../src/db';
 import { getTestAuthHeader } from './helpers';
 import { expireStaleQrOrders } from '../src/services/qrOrdering';
+import { parseUpiAlert } from '@floq/utils';
 
 const SLUG = 'sharma-breakfast-corner';
 const S1 = 'store_sharma_01';
@@ -140,8 +141,72 @@ describe('QR ordering: customer page + owner queue', () => {
     expect(v.body.order).toMatchObject({ status: 'CANCELLED', cancelReason: 'EXPIRED' });
     expect((await request(app).get(`/api/public/orders/${paid.body.order.id}`)).body.order.status).toBe('ACCEPTED');
 
-    // A late "mark paid" on an expired order is refused, so it can't sneak into the kitchen.
-    expect((await request(app).post(`/api/orders/${unpaid.body.order.id}/qr-paid`).set(owner).send({})).status).toBe(409);
+    // The customer shows "money left my account" at the counter; the owner checks
+    // the soundbox and marks it paid: the expired order comes back into the kitchen.
+    const late = await request(app).post(`/api/orders/${unpaid.body.order.id}/qr-paid`).set(owner).send({});
+    expect(late.status).toBe(200);
+    expect(late.body.order).toMatchObject({ status: 'ACCEPTED', paymentStatus: 'SUCCESS' });
+  });
+
+  it('a shop-cancelled order is never revived by a payment', async () => {
+    const r = await place({ items: [{ productId: products[0].id, quantity: 1 }] });
+    await request(app).patch(`/api/orders/${r.body.order.id}/status`).set(owner).send({ status: 'CANCELLED' }).expect(200);
+    expect((await request(app).post(`/api/orders/${r.body.order.id}/qr-paid`).set(owner).send({})).status).toBe(409);
+    const alert = await request(app).post('/api/orders/upi-alert').set(owner).send({ amount: r.body.order.upiAmount });
+    expect(alert.body.matched).toBe(false);
+  });
+
+  describe('offline: alerts that reach the server late', () => {
+    it('an alert queued while the shop was offline revives the order that expired meanwhile', async () => {
+      const r = await place({ items: [{ productId: products[0].id, quantity: 1 }] });
+      const paidAt = new Date(Date.now() + 60000).toISOString(); // customer paid a minute in
+      await expireStaleQrOrders(new Date(Date.now() + 11 * 60000));
+      expect((await request(app).get(`/api/public/orders/${r.body.order.id}`)).body.order.status).toBe('CANCELLED');
+
+      // The phone comes back online and sends the alert it kept.
+      const sent = await request(app)
+        .post('/api/orders/upi-alert')
+        .set(owner)
+        .send({ amount: r.body.order.upiAmount, reference: 'com.phonepe.app.business:7:1', receivedAt: paidAt });
+      expect(sent.body.matched).toBe(true);
+      expect(sent.body.order.status).toBe('ACCEPTED');
+      const view = await request(app).get(`/api/public/orders/${r.body.order.id}`);
+      expect(view.body.order).toMatchObject({ status: 'ACCEPTED', paymentStatus: 'SUCCESS' });
+      expect(view.body.order.cancelReason).toBeUndefined();
+
+      // The same alert sent again (retry after a timeout) counts once.
+      const again = await request(app)
+        .post('/api/orders/upi-alert')
+        .set(owner)
+        .send({ amount: r.body.order.upiAmount, reference: 'com.phonepe.app.business:7:1', receivedAt: paidAt });
+      expect(again.body).toMatchObject({ matched: false, duplicate: true });
+    });
+
+    it('an old alert never pays for an order placed after it', async () => {
+      const before = new Date(Date.now() - 10 * 60000).toISOString();
+      const r = await place({ items: [{ productId: products[0].id, quantity: 1 }] });
+      const sent = await request(app).post('/api/orders/upi-alert').set(owner).send({ amount: r.body.order.upiAmount, receivedAt: before });
+      expect(sent.body.matched).toBe(false);
+    });
+
+    it('a waiting order is preferred, and recently expired amounts are not reused', async () => {
+      const a = await place({ items: [{ productId: products[0].id, quantity: 1 }] });
+      await expireStaleQrOrders(new Date(Date.now() + 11 * 60000));
+      const b = await place({ items: [{ productId: products[0].id, quantity: 1 }] });
+      expect(b.body.order.upiAmount).not.toBe(a.body.order.upiAmount);
+    });
+  });
+
+  it('reads UPI alerts: money in only', () => {
+    expect(parseUpiAlert('PhonePe Business', 'Received ₹55.02 from PRIYA S')).toEqual({ amount: 55.02 });
+    expect(parseUpiAlert('₹70 received', 'in your Paytm for Business account')).toEqual({ amount: 70 });
+    expect(parseUpiAlert('Payment received', 'Payment of Rs. 1,250.00 received from 98xxxx')).toEqual({ amount: 1250 });
+    expect(parseUpiAlert('BharatPe', 'PRIYA paid you ₹15.01 · FLOQ-23')).toEqual({ amount: 15.01, note: 'FLOQ-23' });
+    expect(parseUpiAlert('Paid', 'You paid ₹55 to Raju Snacks')).toBeNull();
+    expect(parseUpiAlert('Debit', 'Rs 55.00 debited from A/c XX12')).toBeNull();
+    expect(parseUpiAlert('Request', 'Raju requested ₹55')).toBeNull();
+    expect(parseUpiAlert('Cashback', 'You received ₹5 cashback')).toBeNull();
+    expect(parseUpiAlert('Settlement', 'Your shop settlement is ready')).toBeNull();
   });
 
   it('ticker carries the owner line and the wait, nothing personal', async () => {

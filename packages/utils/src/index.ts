@@ -213,3 +213,30 @@ export function businessDayRange(date: string): { start: string; end: string } {
 export function businessHour(iso: string): number {
   return new Date(Date.parse(iso) + IST_OFFSET_MS).getUTCHours();
 }
+
+/**
+ * Read a UPI app's notification on the shop owner's phone and say whether it
+ * reports money RECEIVED, and how much. Returns null for anything else
+ * (money sent, requests, failed, refunds, offers, reminders). Wording differs
+ * between PhonePe Business, Paytm for Business, BharatPe, GPay and banks, so
+ * this is deliberately loose about the phrase and strict about direction.
+ *
+ *   "Received ₹55.02 from PRIYA S"            -> 55.02
+ *   "₹70 received in your account"            -> 70
+ *   "Payment of Rs. 1,250.00 received"        -> 1250
+ *   "PRIYA paid you ₹55.02"                   -> 55.02
+ *   "You paid ₹55 to Raju" / "₹55 debited"    -> null
+ */
+export function parseUpiAlert(title: string, text: string): { amount: number; note?: string } | null {
+  const all = `${title || ''} · ${text || ''}`.replace(/\s+/g, ' ');
+  const low = all.toLowerCase();
+  const incoming = /(receiv|credited|paid you|has paid|sent you|got ₹|got rs|collected|payment success|money added)/.test(low);
+  const outgoing = /(debited|you paid|paid to|sent to|you sent|request|failed|declined|pending|refund|cashback|reward|offer|reminder|due |bill |emi|autopay|mandate|recharge|withdraw|reversed)/.test(low);
+  if (!incoming || outgoing) return null;
+  const m = /(?:₹|\brs\.?|\binr)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)/i.exec(all);
+  if (!m) return null;
+  const amount = Number(m[1].replace(/,/g, ''));
+  if (!isFinite(amount) || amount <= 0 || amount > 1000000) return null;
+  const note = /FLOQ-?\s*[A-Za-z0-9]+/i.exec(all)?.[0];
+  return note ? { amount, note } : { amount };
+}

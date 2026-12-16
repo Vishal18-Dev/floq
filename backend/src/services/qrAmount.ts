@@ -6,11 +6,14 @@
  * to the shop.
  */
 export async function pickQrUpiAmount(client: { query: (sql: string, params?: any[]) => Promise<{ rows: any[] }> }, storeId: string, total: number): Promise<number> {
+  // Waiting orders, and ones that expired in the last 2 hours: a late alert
+  // (the shop's phone was offline) must still name exactly one order.
   const res = await client.query(
     `SELECT qr_expected_amount FROM orders
-      WHERE store_id = $1 AND source = 'CUSTOMER_QR' AND status = 'NEW'
-        AND payment_status = 'PENDING' AND qr_expected_amount IS NOT NULL`,
-    [storeId]
+      WHERE store_id = $1 AND source = 'CUSTOMER_QR' AND qr_expected_amount IS NOT NULL
+        AND ((status = 'NEW' AND payment_status = 'PENDING')
+          OR (status = 'CANCELLED' AND cancellation_reason = 'QR_EXPIRED' AND cancelled_at >= $2))`,
+    [storeId, new Date(Date.now() - 2 * 3600000).toISOString()]
   );
   const taken = new Set(res.rows.map((r: any) => Math.round(Number(r.qr_expected_amount) * 100)));
   const base = Math.round(total * 100);
