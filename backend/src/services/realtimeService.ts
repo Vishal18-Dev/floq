@@ -36,7 +36,13 @@ export class RealtimeService {
 
     res.write(`id: ${eventId}\ndata: ${JSON.stringify(handshakeEvent)}\n\n`);
 
+    // A comment line every 25 s keeps proxies (Render's included) from closing a quiet stream.
+    const ping = setInterval(() => {
+      try { res.write(': ping\n\n'); } catch { /* closed */ }
+    }, 25000);
+
     res.on('close', () => {
+      clearInterval(ping);
       storeClients.delete(res);
       if (storeClients.size === 0) {
         this.clients.delete(storeId);
