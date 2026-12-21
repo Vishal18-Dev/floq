@@ -2,7 +2,7 @@ import { query, queryOne } from '../db';
 import { businessDate as istBusinessDate } from '@floq/utils';
 import { Order } from '@floq/types';
 import { orderEngine } from './orderEngine';
-import { paymentEngine } from './paymentEngine';
+import crypto from 'crypto';
 import { subscriptionService } from './subscriptionService';
 import { auditLogger } from './auditLogger';
 import { realtimeService } from './realtimeService';
@@ -124,7 +124,7 @@ export async function placeQrOrder(
   if (input.payMode === 'UPI' && order.qrExpectedAmount) {
     // A pending UPI payment for the exact amount; confirmed by the alert match
     // or by the owner.
-    await paymentEngine.createPayment(order.id, order.qrExpectedAmount, 'UPI');
+    await addQrPayment(order.id, 'UPI', order.qrExpectedAmount, 'PENDING');
     return { order, upiUri: upiLink(s.upiId!, s.upiName, order.qrExpectedAmount, order.ticketNumber) };
   }
   return { order };
@@ -196,6 +196,31 @@ export const QR_REVIVE_WINDOW_MS = 2 * 3600000;
  * late (the customer was slow, or the shop's phone was offline and its alert
  * reached us after the expiry). Orders the shop cancelled stay cancelled.
  */
+// QR payments are recorded here, not through paymentEngine: that is the
+// gateway seam, and in production (ALLOW_MOCK_PAYMENTS=false, no gateway yet)
+// every call to it throws. A QR payment is confirmed by the owner's UPI alert
+// or the owner's tap, never by a gateway, so it only needs the ledger rows.
+async function addQrPayment(orderId: string, method: 'UPI' | 'CASH', amount: number, status: 'PENDING' | 'SUCCESS', reference?: string | null): Promise<string> {
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  await query(
+    `INSERT INTO payments (id, order_id, method, status, amount, provider_reference, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [id, orderId, method, status, amount, reference || null, now, now]
+  );
+  if (status === 'SUCCESS') await query("UPDATE orders SET payment_status = 'SUCCESS' WHERE id = $1", [orderId]);
+  return id;
+}
+
+async function confirmQrPayment(paymentId: string, orderId: string, reference?: string) {
+  const now = new Date().toISOString();
+  await query(
+    "UPDATE payments SET status = 'SUCCESS', provider_reference = COALESCE($1, provider_reference), updated_at = $2 WHERE id = $3",
+    [reference || null, now, paymentId]
+  );
+  await query("UPDATE orders SET payment_status = 'SUCCESS' WHERE id = $1", [orderId]);
+}
+
 export async function markQrPaid(
   orderId: string,
   storeId: string,
@@ -216,17 +241,13 @@ export async function markQrPaid(
   if (order.paymentStatus !== 'SUCCESS') {
     const pending = await queryOne("SELECT id, method FROM payments WHERE order_id = $1 AND status = 'PENDING' ORDER BY created_at DESC LIMIT 1", [orderId]);
     if (pending && pending.method === method) {
-      await paymentEngine.confirmPayment(pending.id, opts.reference, opts.actorId);
+      await confirmQrPayment(pending.id, orderId, opts.reference);
     } else {
       // Paid another way than first planned (e.g. UPI order paid in cash at
       // the counter), or the first payment lapsed with the order.
       if (pending) await query("UPDATE payments SET status = 'FAILED', updated_at = $1 WHERE id = $2", [new Date().toISOString(), pending.id]);
       const amount = method === 'UPI' && order.qrExpectedAmount ? order.qrExpectedAmount : order.total;
-      await paymentEngine.createPayment(orderId, amount, method, { actorId: opts.actorId });
-      if (method !== 'CASH') {
-        const fresh = await queryOne("SELECT id FROM payments WHERE order_id = $1 AND status = 'PENDING' ORDER BY created_at DESC LIMIT 1", [orderId]);
-        if (fresh) await paymentEngine.confirmPayment(fresh.id, opts.reference, opts.actorId);
-      }
+      await addQrPayment(orderId, method, amount, 'SUCCESS', opts.reference);
     }
     await query('UPDATE orders SET pay_method = $1 WHERE id = $2', [method, orderId]);
   }
