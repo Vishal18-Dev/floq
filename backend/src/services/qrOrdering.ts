@@ -7,6 +7,7 @@ import { subscriptionService } from './subscriptionService';
 import { auditLogger } from './auditLogger';
 import { realtimeService } from './realtimeService';
 import { HttpError } from '../api/middleware/errorHandler';
+import { kitchenWaitMinutes } from './kitchenLine';
 
 /**
  * QR ordering: a customer scans the shop's QR, orders from /o/<slug>, and pays
@@ -67,9 +68,14 @@ export function waitMinutes(typicalPrep: number, inKitchen: number): number {
   return Math.min(45, typicalPrep + inKitchen);
 }
 
+/** The wait to show customers: from the kitchen line when the autopilot runs it, else the rough rule. */
+export async function storeWait(storeId: string, s: QrSettings): Promise<number> {
+  const line = await kitchenWaitMinutes(storeId);
+  return line ?? waitMinutes(s.typicalPrepMinutes, await kitchenCount(storeId));
+}
+
 export async function qrState(store: { id: string; mode?: string }, s: QrSettings): Promise<{ state: QrState; waitMinutes: number }> {
-  const inKitchen = await kitchenCount(store.id);
-  const wait = waitMinutes(s.typicalPrepMinutes, inKitchen);
+  const wait = await storeWait(store.id, s);
   if (!s.enabled || (store.mode || 'FOOD') !== 'FOOD' || (!s.upiId && !s.payAtCounter)) return { state: 'OFF', waitMinutes: wait };
   if (!(await subscriptionService.canSell(store.id))) return { state: 'OFF', waitMinutes: wait };
   if (s.paused) return { state: 'PAUSED', waitMinutes: wait };
@@ -136,7 +142,6 @@ export async function publicOrderView(orderId: string) {
   if (!order || order.source !== 'CUSTOMER_QR') return null;
   const store = await queryOne('SELECT id, name, name_local, slug FROM stores WHERE id = $1', [order.storeId]);
   const s = await getQrSettings(order.storeId);
-  const inKitchen = await kitchenCount(order.storeId);
 
   // Tokens ahead: kitchen orders accepted before this one (all of them while
   // this one waits for its payment).
@@ -176,12 +181,16 @@ export async function publicOrderView(orderId: string) {
       completedAt: order.completedAt,
       cancelledAt: order.cancelledAt,
       expiresAt: order.expiresAt,
+      // Autopilot: when it should be ready, and whether "ready" came from the
+      // owner's tap (it is ready) or the timer (it should be ready by now).
+      readyEta: ['ACCEPTED', 'PREPARING'].includes(order.status) ? order.readyEta : undefined,
+      readyBy: order.status === 'READY' || order.status === 'COMPLETED' ? order.readyBy || 'TAP' : undefined,
       cancelReason: reasonRow?.cancellation_reason === 'QR_EXPIRED' ? 'EXPIRED' : cancelled ? 'SHOP' : undefined,
       ahead: ahead.slice(-6),
       aheadCount: ahead.length,
     },
     store: store ? { name: store.name, nameLocal: store.name_local || undefined, slug: store.slug } : null,
-    waitMinutes: waitMinutes(s.typicalPrepMinutes, inKitchen),
+    waitMinutes: await storeWait(order.storeId, s),
   };
 }
 
@@ -391,7 +400,7 @@ export async function tickerLines(storeId: string): Promise<string[]> {
     [storeId, hourAgo]
   );
   if (last?.name) lines.push(`${last.name} just went out`);
-  lines.push(`Wait about ${waitMinutes(s.typicalPrepMinutes, await kitchenCount(storeId))} min`);
+  lines.push(`Wait about ${await storeWait(storeId, s)} min`);
   const tags = await menuTags(storeId);
   const bestId = Object.keys(tags).find((k) => tags[k] === 'BESTSELLER');
   if (bestId) {

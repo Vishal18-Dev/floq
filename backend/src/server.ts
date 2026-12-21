@@ -12,6 +12,7 @@ import { runMigrations } from './db/migrate';
 import { queryOne } from './db';
 import { createLimits } from './api/middleware/rateLimit';
 import { startQrExpirySweeper } from './services/qrOrdering';
+import { startKitchenAutopilot } from './services/kitchenLine';
 
 import authRouter from './api/routes/auth';
 import storesRouter from './api/routes/stores';
@@ -192,6 +193,7 @@ if (require.main === module) {
     .then(() => {
       const app = createServer();
       startQrExpirySweeper();
+      startKitchenAutopilot();
       app.listen(config.port, '0.0.0.0', () => {
         console.log(`🚀 FLOQ Backend Server running on 0.0.0.0:${config.port} (${config.nodeEnv})`);
       });

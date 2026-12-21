@@ -12,6 +12,14 @@ interface Props {
   onRefresh?: () => Promise<void>;
   orders: Order[];
   typicalPrepMinutes: number;
+  /** Kitchen autopilot: orders start, turn ready and clear on their own. */
+  kitchenAuto?: boolean;
+  /** How many orders the kitchen makes at once (autopilot). */
+  kitchenSlots?: number;
+  /** This order needs 3 more minutes. */
+  onMoreTime?: (orderId: string) => void;
+  /** The whole kitchen is running behind: push every order back 5 minutes. */
+  onKitchenBehind?: () => void;
   onAdvance: (orderId: string, current: OrderStatus) => void;
   /** QR order's money is in: UPI (alert / soundbox) or cash at the counter. */
   onQrPaid?: (orderId: string, method: 'UPI' | 'CASH') => void;
@@ -34,7 +42,10 @@ function actionFor(status: OrderStatus): StringKey {
 
 // Live queue — design 4b. One list: ready on top, then late, preparing, new.
 // State is always a word plus a colour.
-export const LiveQueueScreen: React.FC<Props> = ({ orders, typicalPrepMinutes, onAdvance, onQrPaid, onCancel, onRefresh }) => {
+/** Minutes until an autopilot order should be ready (0 = any moment). */
+const minsTo = (iso?: string) => (iso ? Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 60000)) : null);
+
+export const LiveQueueScreen: React.FC<Props> = ({ orders, typicalPrepMinutes, kitchenAuto = false, kitchenSlots = 2, onMoreTime, onKitchenBehind, onAdvance, onQrPaid, onCancel, onRefresh }) => {
   const [refreshing, setRefreshing] = React.useState(false);
   const pull = async () => {
     if (!onRefresh) return;
@@ -47,14 +58,17 @@ export const LiveQueueScreen: React.FC<Props> = ({ orders, typicalPrepMinutes, o
   useEffect(() => () => clearTimeout(annT.current), []);
 
   const startedAt = (o: Order) => o.preparingAt || o.acceptedAt || o.createdAt;
-  const isLate = (o: Order) => o.status !== 'READY' && getElapsedMinutes(startedAt(o)) >= typicalPrepMinutes;
+  // On autopilot an order is late only once its own ready time has passed
+  // (it is called ready then anyway); otherwise, past the usual prep time.
+  const isLate = (o: Order) =>
+    o.status !== 'READY' && (kitchenAuto && o.readyEta ? Date.now() - new Date(o.readyEta).getTime() > 60000 : !kitchenAuto && getElapsedMinutes(startedAt(o)) >= typicalPrepMinutes);
   const rank = (o: Order) => (o.status === 'READY' ? 0 : isLate(o) ? 1 : o.status === 'PREPARING' ? 2 : 3);
-  // Re-render every 30 s so waits and expiry minutes stay current.
+  // Re-render so waits, ready times and expiry minutes stay current.
   const [, tick] = useState(0);
   useEffect(() => {
-    const t = setInterval(() => tick((n) => n + 1), 30000);
+    const t = setInterval(() => tick((n) => n + 1), kitchenAuto ? 10000 : 30000);
     return () => clearInterval(t);
-  }, []);
+  }, [kitchenAuto]);
   const waitingQr = orders.filter(isWaitingQr).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   // Expired unpaid in the last 30 min: a customer may still walk up with proof.
   const lapsed = orders.filter(
@@ -65,7 +79,8 @@ export const LiveQueueScreen: React.FC<Props> = ({ orders, typicalPrepMinutes, o
     .sort((a, b) => rank(a) - rank(b) || a.ticketNumber.localeCompare(b.ticketNumber, undefined, { numeric: true }));
 
   const advance = (o: Order) => {
-    if (o.status === 'PREPARING') {
+    // On autopilot the Ready tap also covers an order still in line.
+    if (o.status === 'PREPARING' || (kitchenAuto && o.status === 'ACCEPTED')) {
       clearTimeout(annT.current);
       setAnnounce(`Token ${o.ticketNumber} is ready.`);
       annT.current = setTimeout(() => setAnnounce(null), 4000);
@@ -89,6 +104,7 @@ export const LiveQueueScreen: React.FC<Props> = ({ orders, typicalPrepMinutes, o
 
   const readyN = active.filter((o) => o.status === 'READY').length;
   const lateN = active.filter(isLate).length;
+  const cookingN = active.filter((o) => o.status === 'ACCEPTED' || o.status === 'PREPARING').length;
   const summary = active.length === 0 ? 'Nothing waiting' : `${active.length} waiting · ${readyN} ready${lateN ? ` · ${lateN} running late` : ''}`;
   const local = bi('liveTokens').secondary;
 
@@ -98,6 +114,18 @@ export const LiveQueueScreen: React.FC<Props> = ({ orders, typicalPrepMinutes, o
         <Text style={styles.title}>Live queue</Text>
         {local ? <Text style={[styles.muted14, { fontFamily: localFont() }]}>{local}</Text> : null}
         <Text style={styles.summary}>{summary}</Text>
+        {kitchenAuto ? (
+          <View style={styles.autoRow}>
+            <Text style={[styles.muted14, { flex: 1 }]}>
+              Autopilot on · {kitchenSlots} at a time. Orders start and turn ready on their own.
+            </Text>
+            {cookingN > 0 && onKitchenBehind ? (
+              <TouchableOpacity style={styles.behindBtn} activeOpacity={0.85} onPress={onKitchenBehind} accessibilityLabel="Kitchen is behind, add 5 minutes to every order">
+                <Text style={styles.behindText}>Kitchen behind +5 min</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        ) : null}
       </View>
 
       {announce ? (
@@ -110,6 +138,7 @@ export const LiveQueueScreen: React.FC<Props> = ({ orders, typicalPrepMinutes, o
       {best ? (
         <TouchableOpacity
           style={styles.batch}
+          disabled={kitchenAuto}
           onPress={() => waiting.filter((o) => o.items.some((i) => (i.productId || i.productNameSnapshot) === bestKey)).forEach((o) => onAdvance(o.id, o.status))}
         >
           <Icon name="sparkles" size={20} color={palette.link} />
@@ -117,7 +146,7 @@ export const LiveQueueScreen: React.FC<Props> = ({ orders, typicalPrepMinutes, o
             <Text style={styles.batchTitle}>Make {best.q} {best.name.toLowerCase()} together</Text>
             <Text style={styles.muted14}>Tokens {best.tokens.join(', ')} all need it</Text>
           </View>
-          <Text style={styles.batchCta}>Start all</Text>
+          {kitchenAuto ? null : <Text style={styles.batchCta}>Start all</Text>}
         </TouchableOpacity>
       ) : null}
 
@@ -131,9 +160,21 @@ export const LiveQueueScreen: React.FC<Props> = ({ orders, typicalPrepMinutes, o
           active.map((o) => {
             const late = isLate(o);
             const ready = o.status === 'READY';
-            const chip = late ? 'Running late' : ready ? 'Ready' : o.status === 'PREPARING' ? 'Preparing' : 'New';
+            const chip = late
+              ? 'Running late'
+              : ready
+                ? kitchenAuto && o.readyBy === 'AUTO' ? 'Ready (timer)' : 'Ready'
+                : o.status === 'PREPARING'
+                  ? kitchenAuto ? 'Cooking' : 'Preparing'
+                  : kitchenAuto ? 'In line' : 'New';
             const chipStyle = late ? styles.chipLate : ready ? styles.chipReady : o.status === 'PREPARING' ? styles.chipPrep : styles.chipNew;
             const k = actionFor(o.status);
+            // Autopilot: one tap, Ready, for anything still in the kitchen.
+            const autoCooking = kitchenAuto && (o.status === 'ACCEPTED' || o.status === 'PREPARING');
+            const eta = autoCooking ? minsTo(o.readyEta) : null;
+            const timeLabel = autoCooking
+              ? eta === null ? '…' : eta === 0 ? 'any moment' : `ready in ${eta} min`
+              : `${getElapsedMinutes(startedAt(o))} min`;
             return (
               <View key={o.id} style={styles.card}>
                 <View style={styles.cardTop}>
@@ -142,7 +183,7 @@ export const LiveQueueScreen: React.FC<Props> = ({ orders, typicalPrepMinutes, o
                   {o.source === 'CUSTOMER_QR' ? <Text style={[styles.chip, styles.chipQr]}>QR</Text> : null}
                   <View style={styles.time}>
                     <Icon name="clock" size={16} color={late ? palette.accentRamp[600] : palette.neutral[600]} />
-                    <Text style={[styles.timeText, late && styles.timeLate]}>{getElapsedMinutes(startedAt(o))} min</Text>
+                    <Text style={[styles.timeText, late && styles.timeLate]}>{timeLabel}</Text>
                   </View>
                 </View>
                 <View style={styles.cardMid}>
@@ -152,10 +193,22 @@ export const LiveQueueScreen: React.FC<Props> = ({ orders, typicalPrepMinutes, o
                   </Text>
                   <Text style={styles.amount}>{formatINR(o.total)}{o.payMethod ? ` · ${o.payMethod === 'UPI' ? 'UPI' : 'Cash'}` : ''}</Text>
                 </View>
-                <TouchableOpacity style={[styles.btn, ready && styles.btnReady]} activeOpacity={0.85} onPress={() => advance(o)}>
-                  <Text style={styles.btnText}>{bi(k).primary}</Text>
-                  {bi(k).secondary ? <Text style={[styles.muted14, { color: palette.ink, fontFamily: localFont() }]}>{bi(k).secondary}</Text> : null}
-                </TouchableOpacity>
+                {autoCooking ? (
+                  <View style={styles.qrBtns}>
+                    <TouchableOpacity style={[styles.btn, styles.btnReady, { flex: 1 }]} activeOpacity={0.85} onPress={() => advance(o)}>
+                      <Text style={styles.btnText}>{bi('markReady').primary}</Text>
+                      {bi('markReady').secondary ? <Text style={[styles.muted14, { color: palette.ink, fontFamily: localFont() }]}>{bi('markReady').secondary}</Text> : null}
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.btn} activeOpacity={0.85} onPress={() => onMoreTime?.(o.id)} accessibilityLabel={`Token ${o.ticketNumber} needs 3 more minutes`}>
+                      <Text style={styles.btnText}>+3 min</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <TouchableOpacity style={[styles.btn, ready && styles.btnReady]} activeOpacity={0.85} onPress={() => advance(o)}>
+                    <Text style={styles.btnText}>{bi(k).primary}</Text>
+                    {bi(k).secondary ? <Text style={[styles.muted14, { color: palette.ink, fontFamily: localFont() }]}>{bi(k).secondary}</Text> : null}
+                  </TouchableOpacity>
+                )}
               </View>
             );
           })
@@ -271,4 +324,7 @@ const styles = StyleSheet.create({
   chipQr: { borderRadius: 8, backgroundColor: palette.ink, color: palette.bg },
   chipUnpaid: { borderRadius: 8, backgroundColor: palette.accentRamp[100], color: palette.accentRamp[600] },
   qrBtns: { flexDirection: 'row', gap: 8 },
+  autoRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 },
+  behindBtn: { borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: palette.accentRamp[100] },
+  behindText: { fontFamily: fonts.semibold, fontSize: 14, color: palette.accentRamp[600] },
 });

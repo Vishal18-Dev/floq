@@ -584,6 +584,9 @@ export class OrderEngine {
       completedAt: row.completed_at ? new Date(row.completed_at).toISOString() : undefined,
       cancelledAt: row.cancelled_at ? new Date(row.cancelled_at).toISOString() : undefined,
       cancellationReason: row.cancellation_reason || undefined,
+      readyEta: row.ready_eta ? new Date(row.ready_eta).toISOString() : undefined,
+      extraMinutes: Number(row.extra_minutes || 0) || undefined,
+      readyBy: row.ready_by || undefined,
       items: items.map((i) => ({
         id: i.id,
         orderId: i.order_id,

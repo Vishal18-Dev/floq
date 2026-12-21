@@ -143,6 +143,9 @@ export function SettingsScreen({ onManageItems, onManageSubscription, onLogout, 
           ) : null}
         </Section>
 
+        {/* Kitchen autopilot (food) */}
+        {!retail ? <KitchenSection save={save} settings={settings} /> : null}
+
         {/* QR ordering (food) */}
         {!retail ? <QrSection save={save} settings={settings} slug={store?.slug} storeName={store?.name} /> : null}
 
@@ -357,6 +360,58 @@ function Segmented<T extends string | number>({ label, options, value, onChange 
         );
       })}
     </View>
+  );
+}
+
+// Kitchen autopilot: orders wait for a free stove, start, turn ready and
+// clear on their own. The owner taps Ready only when the food beats the clock.
+function KitchenSection({ save, settings }: { save: (u: Partial<StoreSettings>, msg: string) => Promise<void>; settings: StoreSettings | null }) {
+  const on = !!settings?.kitchenAuto;
+  const slots = settings?.kitchenSlots || 2;
+  const prep = settings?.typicalPrepTimeMinutes || 6;
+  const clear = settings?.kitchenClearMinutes || 10;
+  return (
+    <Section label="KITCHEN">
+      <Switch
+        first
+        title="Kitchen autopilot"
+        sub={
+          on
+            ? 'Orders start, turn ready and leave the queue on their own. The phone calls out each ready token. Tap Ready early, or +3 min if food needs longer.'
+            : 'Off. You tap Start, Ready and Handed over for every order.'
+        }
+        on={on}
+        onPress={() => save({ kitchenAuto: !on }, !on ? 'Autopilot is on. Orders now move on their own.' : 'Autopilot is off. You move each order.')}
+      />
+      {on ? (
+        <>
+          <View style={[styles.row, styles.rule]}>
+            <RowText title="Orders at a time" sub="How many orders your kitchen makes together: cooks, stoves, the coffee machine. The rest wait their turn." />
+            <View style={styles.stepper}>
+              <StepBtn label="−" a11y="Fewer at a time" disabled={slots <= 1} onPress={() => save({ kitchenSlots: slots - 1 }, `Kitchen makes ${slots - 1} at a time.`)} />
+              <Text style={styles.stepVal} accessibilityLiveRegion="polite">{slots}</Text>
+              <StepBtn label="+" a11y="More at a time" disabled={slots >= 20} onPress={() => save({ kitchenSlots: slots + 1 }, `Kitchen makes ${slots + 1} at a time.`)} />
+            </View>
+          </View>
+          <View style={[styles.row, styles.rule]}>
+            <RowText title="Usual cooking time" sub="For items without their own time. Set an item's time in Items. floq learns real times from your Ready taps." />
+            <View style={styles.stepper}>
+              <StepBtn label="−" a11y="Less time" disabled={prep <= 1} onPress={() => save({ typicalPrepTimeMinutes: prep - 1 }, `Usual cooking time is ${prep - 1} min.`)} />
+              <Text style={styles.stepVal} accessibilityLiveRegion="polite">{prep} min</Text>
+              <StepBtn label="+" a11y="More time" disabled={prep >= 60} onPress={() => save({ typicalPrepTimeMinutes: prep + 1 }, `Usual cooking time is ${prep + 1} min.`)} />
+            </View>
+          </View>
+          <View style={[styles.row, styles.rule]}>
+            <RowText title="Clear ready orders after" sub="Ready orders leave the queue by themselves after this long." />
+            <View style={styles.stepper}>
+              <StepBtn label="−" a11y="Clear sooner" disabled={clear <= 5} onPress={() => save({ kitchenClearMinutes: clear - 5 }, `Ready orders clear after ${clear - 5} min.`)} />
+              <Text style={styles.stepVal} accessibilityLiveRegion="polite">{clear} min</Text>
+              <StepBtn label="+" a11y="Clear later" disabled={clear >= 60} onPress={() => save({ kitchenClearMinutes: clear + 5 }, `Ready orders clear after ${clear + 5} min.`)} />
+            </View>
+          </View>
+        </>
+      ) : null}
+    </Section>
   );
 }
 

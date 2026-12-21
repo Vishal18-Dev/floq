@@ -31,6 +31,9 @@ function mapSettings(s: any) {
     qrMaxOpenOrders: s.qr_max_open_orders ?? 15,
     qrExpiryMinutes: s.qr_expiry_minutes ?? 10,
     qrTickerLine: s.qr_ticker_line || undefined,
+    kitchenAuto: Boolean(s.kitchen_auto),
+    kitchenSlots: s.kitchen_slots ?? 2,
+    kitchenClearMinutes: s.kitchen_clear_minutes ?? 10,
   };
 }
 
@@ -149,6 +152,9 @@ router.patch('/settings', requireRole('OWNER', 'MANAGER'), async (req: Authentic
       ['qrPayAtCounter', 'qr_pay_at_counter'],
       ['qrMaxOpenOrders', 'qr_max_open_orders'],
       ['qrExpiryMinutes', 'qr_expiry_minutes'],
+      ['kitchenAuto', 'kitchen_auto'],
+      ['kitchenSlots', 'kitchen_slots'],
+      ['kitchenClearMinutes', 'kitchen_clear_minutes'],
     ];
     for (const [key, col] of qrCols) {
       if (data[key] !== undefined) {

@@ -149,6 +149,10 @@ export interface Product {
   isAvailable: boolean;
   sortOrder: number;
   station: ProductStation;
+  /** Usual cooking time in minutes (food). Empty = the shop's usual time. */
+  prepMinutes?: number | null;
+  /** Cooking time floq learned from the owner's Ready taps. */
+  learnedPrepMinutes?: number;
   modifiers?: ProductModifier[];
   inventory?: ProductInventorySummary;
   /** Pack sizes for a packed product (empty for loose goods). */
@@ -295,6 +299,12 @@ export interface Order {
   cancelledAt?: string | null;
   /** Why it was cancelled; QR_EXPIRED = a QR order nobody paid in time. */
   cancellationReason?: string;
+  /** Kitchen autopilot: when this order should be ready. */
+  readyEta?: string;
+  /** Extra minutes the kitchen asked for on this order. */
+  extraMinutes?: number;
+  /** Who called it ready: the owner's tap, or the autopilot's timer. */
+  readyBy?: 'TAP' | 'AUTO';
 }
 
 export interface Payment {
@@ -358,6 +368,12 @@ export interface StoreSettings {
   qrExpiryMinutes?: number;
   /** Owner's own line in the menu ticker (40 characters). */
   qrTickerLine?: string;
+  /** Kitchen autopilot: orders start, turn ready and clear on their own. */
+  kitchenAuto?: boolean;
+  /** How many orders the kitchen makes at the same time. */
+  kitchenSlots?: number;
+  /** Ready orders leave the queue after this many minutes. */
+  kitchenClearMinutes?: number;
 }
 
 export interface ServicePrefs {
