@@ -9,7 +9,7 @@ export class ResilientRealtimeClient {
   private isConnected: boolean = false;
   private reconnectTimer: any = null;
   private listeners: Set<RealtimeListener> = new Set();
-  private abortController: AbortController | null = null;
+  private xhr: XMLHttpRequest | null = null;
   private onReconnectedCallback?: () => void;
 
   public subscribe(listener: RealtimeListener): () => void {
@@ -21,8 +21,11 @@ export class ResilientRealtimeClient {
     this.onReconnectedCallback = cb;
   }
 
+  // React Native's fetch() buffers the whole response and never hands back a
+  // stream, so an SSE stream over fetch never delivered a single event. XHR
+  // gives the text as it arrives (onprogress), which is what SSE needs.
   public connect() {
-    if (this.isConnected) return;
+    if (this.isConnected || this.xhr) return;
     this.disconnect();
 
     const token = api.getAuthToken();
@@ -31,49 +34,47 @@ export class ResilientRealtimeClient {
 
     if (!token || !storeId) return;
 
-    this.abortController = new AbortController();
-    const streamUrl = `${baseUrl}/realtime?storeId=${encodeURIComponent(storeId)}`;
-
-    fetch(streamUrl, {
-      headers: { Accept: 'text/event-stream', Authorization: `Bearer ${token}` },
-      signal: this.abortController.signal,
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error(`SSE HTTP error ${res.status}`);
-        this.isConnected = true;
-
-        if (this.onReconnectedCallback) {
-          this.onReconnectedCallback();
+    const xhr = new XMLHttpRequest();
+    this.xhr = xhr;
+    let seen = 0;
+    let buffer = '';
+    xhr.open('GET', `${baseUrl}/realtime?storeId=${encodeURIComponent(storeId)}`);
+    xhr.setRequestHeader('Accept', 'text/event-stream');
+    xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.setRequestHeader('Cache-Control', 'no-cache');
+    xhr.onreadystatechange = () => {
+      if (this.xhr !== xhr) return;
+      if (xhr.readyState === 2 || xhr.readyState === 3) {
+        if (xhr.status === 200 && !this.isConnected) {
+          this.isConnected = true;
+          if (this.onReconnectedCallback) this.onReconnectedCallback();
         }
-
-        const reader = res.body?.getReader();
-        if (!reader) return;
-
-        const decoder = new TextDecoder();
-        let buffer = '';
-
-        const readStream = (): Promise<void> => {
-          return reader.read().then(({ done, value }) => {
-            if (done) {
-              this.handleDisconnect();
-              return;
-            }
-            buffer += decoder.decode(value, { stream: true });
-            const lines = buffer.split('\n\n');
-            buffer = lines.pop() || '';
-
-            for (const chunk of lines) {
-              this.parseChunk(chunk);
-            }
-            return readStream();
-          });
-        };
-
-        return readStream();
-      })
-      .catch(() => {
+      } else if (xhr.readyState === 4) {
+        this.xhr = null;
         this.handleDisconnect();
-      });
+      }
+    };
+    xhr.onprogress = () => {
+      if (this.xhr !== xhr || xhr.status !== 200) return;
+      const text = xhr.responseText || '';
+      buffer += text.slice(seen);
+      seen = text.length;
+      // responseText keeps the whole day's stream: start a fresh one now and then.
+      if (seen > 1_000_000) {
+        this.disconnect();
+        this.connect();
+        return;
+      }
+      const parts = buffer.split('\n\n');
+      buffer = parts.pop() || '';
+      for (const chunk of parts) this.parseChunk(chunk);
+    };
+    xhr.onerror = () => {
+      if (this.xhr !== xhr) return;
+      this.xhr = null;
+      this.handleDisconnect();
+    };
+    xhr.send();
   }
 
   private parseChunk(chunk: string) {
@@ -102,10 +103,12 @@ export class ResilientRealtimeClient {
         if (first) this.processedEventIds.delete(first);
       }
 
-      // Voice trigger for genuinely NEW customer QR orders
+      // A customer who chose "pay at counter" is walking up now: call out the
+      // token. UPI orders are called out once paid (App.tsx), so an order that
+      // is never paid stays quiet. The counter's own sales are never spoken.
       if (event.type === 'ORDER_CREATED' && event.order) {
         const order: Order = event.order;
-        voiceService.announceNewOrder(order);
+        this.announceQrArrival(event.order);
       }
 
       // Notify UI listeners
@@ -113,6 +116,19 @@ export class ResilientRealtimeClient {
         try { listener(event); } catch {}
       }
     } catch {}
+  }
+
+  private announced: Set<string> = new Set();
+  /** Speak a new pay-at-counter QR order once, whether the stream or the backup poll saw it first. */
+  public announceQrArrival(order: Order) {
+    if (order.source !== 'CUSTOMER_QR' || order.qrPayMode !== 'COUNTER' || order.status !== 'NEW') return;
+    if (this.announced.has(order.id)) return;
+    this.announced.add(order.id);
+    if (this.announced.size > 200) {
+      const first = this.announced.values().next().value;
+      if (first) this.announced.delete(first);
+    }
+    voiceService.announceNewOrder(order);
   }
 
   private handleDisconnect() {
@@ -126,9 +142,10 @@ export class ResilientRealtimeClient {
   public disconnect() {
     this.isConnected = false;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
-    if (this.abortController) {
-      this.abortController.abort();
-      this.abortController = null;
+    const xhr = this.xhr;
+    this.xhr = null;
+    if (xhr) {
+      try { xhr.abort(); } catch {}
     }
   }
 

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, SafeAreaView, StatusBar, StyleSheet, Platform, ActivityIndicator, TouchableOpacity, Image } from 'react-native';
+import { View, Text, SafeAreaView, StatusBar, StyleSheet, Platform, ActivityIndicator, TouchableOpacity, Image, AppState } from 'react-native';
 import { Order, OrderStatus, PaymentMethod } from '@floq/types';
 
 import { Header } from './components/layout/Header';
@@ -9,7 +9,7 @@ import { RetailSellScreen } from './components/retail/RetailSellScreen';
 import { DuesScreen } from './components/retail/DuesScreen';
 import { StockScreen } from './components/retail/StockScreen';
 import { DayScreenRetail } from './components/retail/DayScreenRetail';
-import { LiveQueueScreen } from './components/queue/LiveQueueScreen';
+import { LiveQueueScreen, isWaitingQr } from './components/queue/LiveQueueScreen';
 import { DayScreen } from './components/day/DayScreen';
 import { SettingsScreen } from './components/settings/SettingsScreen';
 import { SubscribeScreen, SubscriptionInactive } from './components/subscription/SubscribeScreen';
@@ -134,6 +134,21 @@ export default function App() {
     });
     return () => unsub();
   }, [isAuthenticated, loadAll, upsertOrder]);
+
+  // Backup for the live stream: customers' QR orders are made on the server,
+  // not on this phone, so if the stream drops they would only show after a
+  // restart. Refresh the orders every 20 s while the app is open.
+  useEffect(() => {
+    if (!isAuthenticated || !isFood || !settings?.qrEnabled) return;
+    const tick = async () => {
+      if (AppState.currentState !== 'active' || !syncEngine.isOnline()) return;
+      const before = new Set(useOrdersStore.getState().orders.map((o) => o.id));
+      await loadOrders();
+      for (const o of useOrdersStore.getState().orders) if (!before.has(o.id)) realtimeClient.announceQrArrival(o);
+    };
+    const timer = setInterval(tick, 20000);
+    return () => clearInterval(timer);
+  }, [isAuthenticated, isFood, settings?.qrEnabled, loadOrders]);
 
   // Confirm QR payments from the phone's UPI alerts (food mode, once allowed).
   // Alerts that arrive offline wait on the phone and go when the network is back.
@@ -356,6 +371,7 @@ export default function App() {
     return <Splash storeName={store?.name} carryOver={useCatalogStore.getState().carriedOverTokens} />;
   }
 
+  const waitingQr = orders.filter(isWaitingQr);
   const queueCount = orders.filter((o) => ['NEW', 'ACCEPTED', 'PREPARING'].includes(o.status)).length;
 
   return (
@@ -379,6 +395,14 @@ export default function App() {
             <SubscribeScreen subscription={subscription} onSubmitted={loadSubscription} onClose={() => setShowSubscribe(false)} />
           ) : (
           <>
+          {activeTab === 'SELL' && isFood && waitingQr.length > 0 ? (
+            <TouchableOpacity style={styles.qrStrip} activeOpacity={0.8} onPress={() => setActiveTab('QUEUE')}>
+              <Text style={styles.qrStripText} numberOfLines={1}>
+                {waitingQr.length === 1 ? '1 QR order waiting' : `${waitingQr.length} QR orders waiting`} · {waitingQr.map((o) => o.ticketNumber.replace('#', '')).slice(0, 3).join(', ')}
+              </Text>
+              <Text style={styles.qrStripCta}>Open queue →</Text>
+            </TouchableOpacity>
+          ) : null}
           {activeTab === 'SELL' && (
             subscription && !subscription.canSell ? (
               IS_PLAY_BUILD ? <SubscriptionInactive /> : <SubscribeScreen subscription={subscription} onSubmitted={loadSubscription} />
@@ -518,6 +542,9 @@ const styles = StyleSheet.create({
   app: { flex: 1, backgroundColor: palette.bg },
   authShell: { flex: 1, backgroundColor: palette.bg, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight ?? 24 : 0 },
   main: { flex: 1, backgroundColor: palette.bg },
+  qrStrip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: 16, marginTop: 8, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, backgroundColor: palette.ink },
+  qrStripText: { flex: 1, color: '#FFFFFF', fontFamily: fonts.semibold, fontSize: 15, marginRight: 8 },
+  qrStripCta: { color: palette.highlight, fontFamily: fonts.semibold, fontSize: 14 },
   splash: { flex: 1, backgroundColor: palette.highlight, justifyContent: 'space-between', padding: 30, paddingTop: 60, paddingBottom: 50 },
   splashStore: { fontFamily: fonts.semibold, fontSize: 16, color: palette.ink, opacity: 0.8 },
   splashLogo: { width: 200, height: 100 },
