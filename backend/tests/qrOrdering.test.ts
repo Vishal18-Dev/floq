@@ -57,6 +57,17 @@ describe('QR ordering: customer page + owner queue', () => {
     expect((await request(app).get(`/api/public/stores/${SLUG}`)).body.qr.state).toBe('FULL');
   });
 
+  it('the QR on/off switch is saved on the server and comes back when the app opens', async () => {
+    await request(app).patch('/api/stores/settings').set(owner).send({ qrEnabled: false }).expect(200);
+    expect((await request(app).get('/api/stores/current').set(owner)).body.settings.qrEnabled).toBe(false);
+    const on = await request(app).patch('/api/stores/settings').set(owner).send({ qrEnabled: true }).expect(200);
+    expect(on.body.settings.qrEnabled).toBe(true);
+    expect((await request(app).get('/api/stores/current').set(owner)).body.settings.qrEnabled).toBe(true);
+    // Saving something else leaves it on.
+    await request(app).patch('/api/stores/settings').set(owner).send({ qrPaused: true }).expect(200);
+    expect((await request(app).get('/api/stores/current').set(owner)).body.settings).toMatchObject({ qrEnabled: true, qrPaused: true });
+  });
+
   it('UPI order: unique paise, waits outside the kitchen, then the alert match sends it in', async () => {
     const item = products[0];
     const a = await place({ items: [{ productId: item.id, quantity: 1 }], customerName: '  Priya  ', payMode: 'UPI' });
