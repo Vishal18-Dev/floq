@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, ScrollView, StyleSheet, RefreshControl } from 'react-native';
 import { Order, OrderStatus } from '@floq/types';
 import { formatINR, getElapsedMinutes } from '@floq/utils';
 import { palette, fonts } from '../../theme';
@@ -8,6 +8,8 @@ import type { StringKey } from '../../i18n/strings';
 import { Icon } from '../common/Icon';
 
 interface Props {
+  /** Pull down to fetch the latest orders from the server. */
+  onRefresh?: () => Promise<void>;
   orders: Order[];
   typicalPrepMinutes: number;
   onAdvance: (orderId: string, current: OrderStatus) => void;
@@ -32,7 +34,13 @@ function actionFor(status: OrderStatus): StringKey {
 
 // Live queue — design 4b. One list: ready on top, then late, preparing, new.
 // State is always a word plus a colour.
-export const LiveQueueScreen: React.FC<Props> = ({ orders, typicalPrepMinutes, onAdvance, onQrPaid, onCancel }) => {
+export const LiveQueueScreen: React.FC<Props> = ({ orders, typicalPrepMinutes, onAdvance, onQrPaid, onCancel, onRefresh }) => {
+  const [refreshing, setRefreshing] = React.useState(false);
+  const pull = async () => {
+    if (!onRefresh) return;
+    setRefreshing(true);
+    try { await onRefresh(); } finally { setRefreshing(false); }
+  };
   const { bi, localFont } = useT();
   const [announce, setAnnounce] = useState<string | null>(null);
   const annT = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -113,7 +121,7 @@ export const LiveQueueScreen: React.FC<Props> = ({ orders, typicalPrepMinutes, o
         </TouchableOpacity>
       ) : null}
 
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.list}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.list} refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={pull} /> : undefined}>
         {active.length === 0 && waitingQr.length === 0 && lapsed.length === 0 ? (
           <View style={styles.empty}>
             <Text style={styles.emptyTitle}>Queue is clear.</Text>

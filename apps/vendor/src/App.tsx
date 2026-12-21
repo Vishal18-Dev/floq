@@ -21,6 +21,7 @@ import { SetUnlockPinScreen } from './components/auth/SetUnlockPinScreen';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { BillsScreen, BillSetupScreen, BillLayoutScreen } from './components/bills/BillsScreens';
 
+import * as Updates from 'expo-updates';
 import { api, SubscriptionStatus } from './services/api';
 import { useT } from './i18n';
 import { syncEngine } from './services/sync';
@@ -135,11 +136,27 @@ export default function App() {
     return () => unsub();
   }, [isAuthenticated, loadAll, upsertOrder]);
 
+  // Fixes reach the counter without two restarts: fetch a waiting update on
+  // launch, then switch to it the next time the app comes back to the front
+  // (never in the middle of a bill on screen).
+  useEffect(() => {
+    if (__DEV__ || !Updates.isEnabled) return;
+    let ready = false;
+    Updates.checkForUpdateAsync()
+      .then((r) => (r.isAvailable ? Updates.fetchUpdateAsync() : null))
+      .then((f) => { if (f?.isNew) ready = true; })
+      .catch(() => {});
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active' && ready) Updates.reloadAsync().catch(() => {});
+    });
+    return () => sub.remove();
+  }, []);
+
   // Backup for the live stream: customers' QR orders are made on the server,
   // not on this phone, so if the stream drops they would only show after a
   // restart. Refresh the orders every 20 s while the app is open.
   useEffect(() => {
-    if (!isAuthenticated || !isFood || !settings?.qrEnabled) return;
+    if (!isAuthenticated || !isFood) return;
     let last = 0;
     const tick = async () => {
       if (AppState.currentState !== 'active' || !syncEngine.isOnline()) return;
@@ -152,7 +169,23 @@ export default function App() {
     };
     const timer = setInterval(tick, 20000);
     return () => clearInterval(timer);
-  }, [isAuthenticated, isFood, settings?.qrEnabled, loadOrders]);
+  }, [isAuthenticated, isFood, loadOrders]);
+
+  // Fresh orders whenever the counter looks: on opening the Queue tab and when
+  // the app comes back to the front. Doesn't wait on the live stream.
+  const refreshOrders = useCallback(async () => {
+    const before = new Set(useOrdersStore.getState().orders.map((o) => o.id));
+    await loadOrders();
+    for (const o of useOrdersStore.getState().orders) if (!before.has(o.id)) realtimeClient.announceQrArrival(o);
+  }, [loadOrders]);
+  useEffect(() => {
+    if (isAuthenticated && activeTab === 'QUEUE') refreshOrders();
+  }, [isAuthenticated, activeTab, refreshOrders]);
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') refreshOrders(); });
+    return () => sub.remove();
+  }, [isAuthenticated, refreshOrders]);
 
   // Confirm QR payments from the phone's UPI alerts (food mode, once allowed).
   // Alerts that arrive offline wait on the phone and go when the network is back.
@@ -438,6 +471,7 @@ export default function App() {
               onAdvance={advanceStatus}
               onQrPaid={markQrPaid}
               onCancel={cancelOrder}
+              onRefresh={refreshOrders}
             />
           )}
           {activeTab === 'DUES' && !isFood && <DuesScreen customers={customers} storeName={store?.name || 'floq'} onOpenBills={() => setBillsView('bills')} />}
