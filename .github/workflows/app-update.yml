@@ -1,0 +1,80 @@
+name: app-update
+
+# Publishes the phone app's JavaScript as an over-the-air update whenever app
+# code lands on main, so merged fixes reach every shop without anyone running
+# `eas update` by hand. Same bundle to every channel that has installs
+# (see docs/play-build.md). Only JS changes travel this way: anything that
+# touches native code (app.json plugins, new native modules) still needs a new
+# APK/AAB, and a new runtimeVersion so old installs don't get JS they can't run.
+#
+# Needs one repository secret: EXPO_TOKEN (expo.dev > Account settings >
+# Access tokens). Without it the job skips with a notice instead of failing.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/vendor/**'
+      - 'packages/**'
+      - '.github/workflows/app-update.yml'
+  workflow_dispatch: {}
+
+concurrency:
+  group: app-update
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      # Inlined into the bundle by Metro. Without it the app would point at localhost.
+      EXPO_PUBLIC_API_URL: https://floq.onrender.com
+    steps:
+      - name: Check for the Expo token
+        id: token
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::notice::EXPO_TOKEN is not set, so no app update was published."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.token.outputs.ok == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.token.outputs.ok == 'true'
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install
+        if: steps.token.outputs.ok == 'true'
+        run: npm ci
+
+      - name: Build shared packages
+        if: steps.token.outputs.ok == 'true'
+        run: |
+          for p in types constants utils validation; do
+            npm run build --workspace=packages/$p --if-present
+          done
+
+      - uses: expo/expo-github-action@v8
+        if: steps.token.outputs.ok == 'true'
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Publish to production, play and preview
+        if: steps.token.outputs.ok == 'true'
+        working-directory: apps/vendor
+        run: |
+          msg="$(git log -1 --pretty=%s | cut -c1-120)"
+          for ch in production play preview; do
+            echo "::group::$ch"
+            eas update --channel "$ch" --message "$msg" --non-interactive
+            echo "::endgroup::"
+          done
