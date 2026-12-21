@@ -131,6 +131,19 @@ const getBaseHost = () => {
 
 const API_BASE = `${getBaseHost()}/api`;
 
+// Owners never see an HTTP code: say what happened and what to do.
+// A message our own server wrote is already in plain words, so it wins,
+// except where a host in front of the server answered with a bare status.
+export function friendlyError(status: number, serverMessage?: string): string {
+  const bare = !serverMessage || /^[A-Z_ ]+$/.test(serverMessage) || ['Too Many Requests', 'Bad Request', 'Not Found', 'Forbidden', 'Internal Server Error', 'Bad Gateway', 'Service Unavailable'].includes(serverMessage);
+  if (!bare) return serverMessage!;
+  if (status === 429) return 'floq is getting too many requests from this phone. Wait a minute, then try again.';
+  if (status >= 500) return "floq's server had a problem. Try again in a minute. Your saved sales are safe.";
+  if (status === 403) return 'This account is not allowed to do that. Ask the shop owner.';
+  if (status === 404) return 'That was not found. Go back, refresh and try again.';
+  return 'That did not save. Check the details and try again.';
+}
+
 class NativeApiClient {
   private authToken: string | null = null;
   private merchantId: string = '';
@@ -233,7 +246,7 @@ class NativeApiClient {
         } catch {
           errBody = { message: res.statusText };
         }
-        const error: any = new Error(errBody.message || `API error (${res.status})`);
+        const error: any = new Error(friendlyError(res.status, errBody?.message));
         error.status = res.status;
         error.code = errBody.error;
         throw error;

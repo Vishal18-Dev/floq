@@ -140,8 +140,12 @@ export default function App() {
   // restart. Refresh the orders every 20 s while the app is open.
   useEffect(() => {
     if (!isAuthenticated || !isFood || !settings?.qrEnabled) return;
+    let last = 0;
     const tick = async () => {
       if (AppState.currentState !== 'active' || !syncEngine.isOnline()) return;
+      // With the live stream up, a check once a minute is plenty.
+      if (realtimeClient.isStreamConnected() && Date.now() - last < 60000) return;
+      last = Date.now();
       const before = new Set(useOrdersStore.getState().orders.map((o) => o.id));
       await loadOrders();
       for (const o of useOrdersStore.getState().orders) if (!before.has(o.id)) realtimeClient.announceQrArrival(o);

@@ -47,7 +47,12 @@ export class ResilientRealtimeClient {
       if (xhr.readyState === 2 || xhr.readyState === 3) {
         if (xhr.status === 200 && !this.isConnected) {
           this.isConnected = true;
-          if (this.onReconnectedCallback) this.onReconnectedCallback();
+          this.openedAt = Date.now();
+          // Catch up on what the stream missed, at most twice a minute.
+          if (this.onReconnectedCallback && Date.now() - this.lastReload > 30000) {
+            this.lastReload = Date.now();
+            this.onReconnectedCallback();
+          }
         }
       } else if (xhr.readyState === 4) {
         this.xhr = null;
@@ -131,12 +136,22 @@ export class ResilientRealtimeClient {
     voiceService.announceNewOrder(order);
   }
 
+  // A stream that keeps dropping must not hammer the server: each reconnect
+  // also reloads the app's data. Wait 3 s, then 6, 12 ... up to 2 min, and
+  // only go back to 3 s once a stream has stayed up for a minute.
+  private attempts = 0;
+  private openedAt = 0;
+  private lastReload = 0;
   private handleDisconnect() {
     this.isConnected = false;
+    if (this.openedAt && Date.now() - this.openedAt > 60000) this.attempts = 0;
+    this.openedAt = 0;
+    const delay = Math.min(120000, 3000 * 2 ** this.attempts) * (0.8 + Math.random() * 0.4);
+    this.attempts = Math.min(this.attempts + 1, 10);
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.reconnectTimer = setTimeout(() => {
       this.connect();
-    }, 3000);
+    }, delay);
   }
 
   public disconnect() {
