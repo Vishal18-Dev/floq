@@ -14,7 +14,9 @@ interface StoreState {
   updateSettings: (updates: Partial<StoreSettings>) => Promise<void>;
 }
 
-export const useStoreStore = create<StoreState>((set) => ({
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+export const useStoreStore = create<StoreState>((set, get) => ({
   store: null,
   settings: null,
   subscription: null,
@@ -30,6 +32,8 @@ export const useStoreStore = create<StoreState>((set) => ({
         NativeStorageService.saveStore({ store: data.store, settings: data.settings }).catch(() => {});
       } catch (err: any) {
         set({ isLoading: false, error: err.message || 'Failed to load store' });
+        // Don't sit on an old copy: try again shortly (busy or offline server).
+        if (!retryTimer) retryTimer = setTimeout(() => { retryTimer = null; fetchStore(); }, 30000);
       }
     };
     // A cached copy of THIS store (not a previous account's) renders the right
@@ -57,6 +61,10 @@ export const useStoreStore = create<StoreState>((set) => ({
     try {
       const res = await api.updateStoreSettings(updates);
       set({ settings: res.settings });
+      // Keep the phone's copy in step, so the app opens with what was saved
+      // even when the server can't be reached at that moment.
+      const store = get().store;
+      if (store) NativeStorageService.saveStore({ store, settings: res.settings }).catch(() => {});
     } catch (err: any) {
       set({ error: err.message || 'Failed to update store settings' });
       throw err;
