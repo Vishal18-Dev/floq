@@ -80,6 +80,7 @@ export default function App() {
   const [pendingSync, setPendingSync] = useState(0);
   const [itemsOpen, setItemsOpen] = useState(false);
   const [showSubscribe, setShowSubscribe] = useState(false);
+  const [paymentPending, setPaymentPending] = useState(false);
   // Bills screens open over the current tab; an estimate can be turned into a bill on Sell.
   const [billsView, setBillsView] = useState<null | 'bills' | 'setup' | 'layout'>(null);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -136,6 +137,19 @@ export default function App() {
     setPeopleOpen(false);
     setActiveTab((t) => (t === 'DAY' || t === 'DUES' ? 'SELL' : t));
   }, [manager, loadFigures]);
+
+  // A subscription payment is waiting to be confirmed and its screen is closed:
+  // keep checking, so the trial banner goes away on its own once it's active.
+  useEffect(() => {
+    if (!paymentPending) return;
+    if (!isAuthenticated) { setPaymentPending(false); return; } // the next login may be another shop
+    if (showSubscribe) return;
+    if (subscription?.status === 'active') { setPaymentPending(false); return; }
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active') loadSubscription();
+    }, 60000);
+    return () => clearInterval(timer);
+  }, [paymentPending, showSubscribe, isAuthenticated, subscription?.status, loadSubscription]);
 
   // Configure voice from store settings.
   useEffect(() => {
@@ -495,7 +509,7 @@ export default function App() {
 
         <View style={styles.main}>
           {showSubscribe && subscription && !IS_PLAY_BUILD ? (
-            <SubscribeScreen subscription={subscription} onSubmitted={loadSubscription} onClose={() => setShowSubscribe(false)} />
+            <SubscribeScreen subscription={subscription} pending={paymentPending} onPendingChange={setPaymentPending} onSubmitted={loadSubscription} onClose={() => setShowSubscribe(false)} />
           ) : (
           <>
           {activeTab === 'SELL' && isFood && waitingQr.length > 0 ? (
@@ -508,7 +522,7 @@ export default function App() {
           ) : null}
           {activeTab === 'SELL' && (
             subscription && !subscription.canSell ? (
-              IS_PLAY_BUILD ? <SubscriptionInactive /> : <SubscribeScreen subscription={subscription} onSubmitted={loadSubscription} />
+              IS_PLAY_BUILD ? <SubscriptionInactive /> : <SubscribeScreen subscription={subscription} pending={paymentPending} onPendingChange={setPaymentPending} onSubmitted={loadSubscription} />
             ) : mode === 'RETAIL' ? (
               <RetailSellScreen
                 products={products}

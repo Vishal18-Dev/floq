@@ -23,10 +23,16 @@ export function SubscriptionInactive() {
 
 export function SubscribeScreen({
   subscription,
+  pending,
+  onPendingChange,
   onSubmitted,
   onClose,
 }: {
   subscription: SubscriptionStatus;
+  /** A payment was sent from this phone and is waiting to be confirmed. Kept by
+   *  the app, so closing and reopening this screen doesn't ask to pay again. */
+  pending: boolean;
+  onPendingChange: (pending: boolean) => void;
   onSubmitted: () => void;
   onClose?: () => void;
 }) {
@@ -34,7 +40,6 @@ export function SubscribeScreen({
   const [plan, setPlan] = useState<Plan>('monthly');
   const [ref, setRef] = useState('');
   const [busy, setBusy] = useState(false);
-  const [pending, setPending] = useState(false);
 
   const amount = plan === 'annual' ? subscription.prices.annual : subscription.prices.monthly;
 
@@ -62,7 +67,7 @@ export function SubscribeScreen({
     setBusy(true);
     try {
       await api.submitSubscriptionPayment(plan, ref.trim() || undefined);
-      setPending(true);
+      onPendingChange(true);
       onSubmitted();
     } catch (e: any) {
       Alert.alert('Could not submit', e?.message || 'Try again.');
@@ -92,7 +97,11 @@ export function SubscribeScreen({
         </Text>
         <TouchableOpacity
           style={[styles.refreshBtn, activated && styles.refreshBtnActive]}
-          onPress={() => (activated ? (onClose ? onClose() : setPending(false)) : onSubmitted())}
+          onPress={() => {
+            if (activated) onPendingChange(false);
+            if (onClose) onClose();
+            else if (!activated) onSubmitted();
+          }}
         >
           <Text style={[styles.refreshText, activated && styles.refreshTextActive]}>
             {activated ? 'CONTINUE' : onClose ? 'DONE' : 'CHECK AGAIN'}
