@@ -391,6 +391,19 @@ export async function seedDatabase(force: boolean = false): Promise<void> {
       }
     }
 
+    // A manager and a staff login in each demo shop. No PIN, so nobody can log
+    // in with them; tests sign their tokens (tests/helpers.ts).
+    const shops = [['merchant_sharma_01', 'store_sharma_01'], ['merchant_chaipoint_02', 'store_chaipoint_02'], [merchant3Id, store3Id]];
+    for (let i = 0; i < shops.length; i++) {
+      for (const [role, name, phone] of [['MANAGER', 'Demo Manager', `900000100${i}`], ['STAFF', 'Demo Staff', `900000200${i}`]]) {
+        await client.query(
+          `INSERT INTO users (id, phone, name, role, merchant_id, store_ids_json, status, created_at, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6, 'ACTIVE', $7, $7)`,
+          [`${shops[i][0]}_${role.toLowerCase()}`, phone, name, role, shops[i][0], JSON.stringify([shops[i][1]]), now.toISOString()]
+        );
+      }
+    }
+
     // Credit book — shops and regulars who owe, aged by days.
     const retailCustomers: { name: string; kind: string; owes: number; days: number; limit: number }[] = [
       { name: 'Selvi Provisions', kind: 'SHOP', owes: 12400, days: 41, limit: 15000 },

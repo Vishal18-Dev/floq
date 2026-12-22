@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { authService } from '../../services/authService';
-import { queryOne } from '../../db';
+import { execute, queryOne } from '../../db';
 import { StaffRole } from '@floq/types';
 
 export interface AuthenticatedRequest extends Request {
@@ -9,6 +9,8 @@ export interface AuthenticatedRequest extends Request {
   storeId?: string;
   userRole?: StaffRole;
 }
+
+const ACTIVE_EVERY_MS = 5 * 60 * 1000;
 
 /**
  * Strict Auth & Multi-Tenant Authorization Middleware (P0-1 Fix)
@@ -43,7 +45,7 @@ export async function authMiddleware(req: AuthenticatedRequest, res: Response, n
     }
 
     // A deleted or disabled login must stop working now, not when its token expires.
-    const user = await queryOne('SELECT status FROM users WHERE id = $1', [payload.userId]);
+    const user = await queryOne('SELECT status, role, last_active_at FROM users WHERE id = $1', [payload.userId]);
     if (!user || (user.status && user.status !== 'ACTIVE')) {
       res.status(401).json({ error: 'ACCOUNT_INACTIVE', message: 'This account no longer exists or has been disabled.' });
       return;
@@ -72,7 +74,16 @@ export async function authMiddleware(req: AuthenticatedRequest, res: Response, n
     req.userId = payload.userId;
     req.merchantId = payload.merchantId;
     req.storeId = requestedStoreId;
-    req.userRole = payload.role;
+    // The role as it is now: the owner may have changed it since this login's token was made.
+    req.userRole = user.role as StaffRole;
+
+    // "Last active" for the owner's People screen, written at most every 5 minutes.
+    const now = Date.now();
+    if (!user.last_active_at || now - Date.parse(user.last_active_at) > ACTIVE_EVERY_MS) {
+      await execute('UPDATE users SET last_active_at = $1 WHERE id = $2', [new Date(now).toISOString(), payload.userId]).catch((e) =>
+        console.error('[FLOQ auth] last active not saved:', e)
+      );
+    }
     next();
   } catch (err: any) {
     res.status(401).json({

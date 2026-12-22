@@ -11,7 +11,7 @@ const digits = (p: unknown) => String(p || '').replace(/\D/g, '').slice(-10);
 
 // GET /api/bills — every numbered bill and estimate, newest first, with what is
 // still owed. The app filters and searches this list itself.
-router.get('/', async (req: AuthenticatedRequest, res: Response, next) => {
+router.get('/', requireRole('OWNER', 'MANAGER'), async (req: AuthenticatedRequest, res: Response, next) => {
   try {
     const orders = await query(
       `SELECT o.id, o.invoice_number, o.total, o.amount_paid, o.pay_method, o.created_at, o.bill_to_name, o.credit_customer_id, c.name AS cust_name
@@ -205,7 +205,7 @@ router.post('/estimates/:id/converted', async (req: AuthenticatedRequest, res: R
 
 // POST /api/bills/statements — link to a customer's month statement
 // (period "YYYY-MM") or every unpaid bill (period "unpaid").
-router.post('/statements', async (req: AuthenticatedRequest, res: Response, next) => {
+router.post('/statements', requireRole('OWNER', 'MANAGER'), async (req: AuthenticatedRequest, res: Response, next) => {
   try {
     const { customerId, period } = req.body || {};
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period) && period !== 'unpaid') {

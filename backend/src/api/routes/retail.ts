@@ -27,7 +27,7 @@ function mapCustomer(c: any) {
 }
 
 // GET /api/retail/customers — credit accounts (shops + regulars) with balances.
-router.get('/customers', async (req: AuthenticatedRequest, res: Response, next) => {
+router.get('/customers', requireRole('OWNER', 'MANAGER'), async (req: AuthenticatedRequest, res: Response, next) => {
   try {
     const rows = await query(
       'SELECT * FROM credit_customers WHERE store_id = $1 ORDER BY name ASC',

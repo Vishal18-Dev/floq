@@ -1,8 +1,11 @@
 import { Router, Response } from 'express';
 import crypto from 'crypto';
-import { CreateInviteSchema } from '@floq/validation';
+import { CreateInviteSchema, UpdateMemberSchema } from '@floq/validation';
 import { AuthenticatedRequest, requireRole } from '../middleware/auth';
-import { query, queryOne } from '../../db';
+import { effectiveStatus } from './invites';
+import { query, queryOne, transaction } from '../../db';
+import { auditLogger } from '../../services/auditLogger';
+import { realtimeService } from '../../services/realtimeService';
 
 const router = Router();
 
@@ -26,10 +29,14 @@ function mapInvite(row: any) {
     invitedPhone: row.invited_phone || undefined,
     role: row.role,
     title: row.title || undefined,
-    status: row.status,
+    status: effectiveStatus(row),
     expiresAt: row.expires_at,
     createdAt: row.created_at,
   };
+}
+
+function mapMember(row: any) {
+  return { id: row.id, phone: row.phone, name: row.name, role: row.role, lastActiveAt: row.last_active_at || undefined };
 }
 
 // POST /api/team/invites — owner/manager invites a helper by mobile + role.
@@ -61,15 +68,20 @@ router.post('/invites', requireRole('OWNER', 'MANAGER'), async (req: Authenticat
       res.status(409).json({ error: 'ALREADY_MEMBER', message: 'This number is already on your team.' });
       return;
     }
-    // Reuse an existing pending invite for the same number rather than piling up.
+    const title = input.title || (input.role === 'MANAGER' ? 'Manager' : 'Staff');
+    // One live invite per number: asking again keeps the code, takes the role
+    // chosen now and runs for another 7 days. An expired one is replaced.
     const pending = await queryOne(
       "SELECT * FROM staff_invites WHERE store_id = $1 AND invited_phone = $2 AND status = 'PENDING'",
       [store.id, phone]
     );
-    if (pending) {
-      res.status(200).json({ invite: mapInvite(pending), reused: true });
+    if (pending && effectiveStatus(pending) === 'PENDING') {
+      const renewed = { ...pending, role: input.role, title, expires_at: new Date(Date.now() + INVITE_TTL_MS).toISOString() };
+      await query('UPDATE staff_invites SET role = $1, title = $2, expires_at = $3 WHERE id = $4', [renewed.role, title, renewed.expires_at, pending.id]);
+      res.status(200).json({ invite: mapInvite(renewed), reused: true });
       return;
     }
+    if (pending) await query("UPDATE staff_invites SET status = 'EXPIRED' WHERE id = $1", [pending.id]);
 
     // Generate a unique code (retry on the rare collision).
     let code = genCode();
@@ -86,7 +98,7 @@ router.post('/invites', requireRole('OWNER', 'MANAGER'), async (req: Authenticat
       code,
       invited_phone: phone,
       role: input.role,
-      title: input.title || (input.role === 'MANAGER' ? 'Manager' : 'Staff'),
+      title,
       created_by: req.userId || null,
       status: 'PENDING',
       expires_at: new Date(now.getTime() + INVITE_TTL_MS).toISOString(),
@@ -103,8 +115,8 @@ router.post('/invites', requireRole('OWNER', 'MANAGER'), async (req: Authenticat
   }
 });
 
-// GET /api/team/invites — pending invites for this store.
-router.get('/invites', async (req: AuthenticatedRequest, res: Response, next) => {
+// GET /api/team/invites — invites nobody has used yet; `status` says which have expired.
+router.get('/invites', requireRole('OWNER', 'MANAGER'), async (req: AuthenticatedRequest, res: Response, next) => {
   try {
     const rows = await query(
       "SELECT * FROM staff_invites WHERE store_id = $1 AND status = 'PENDING' ORDER BY created_at DESC",
@@ -130,13 +142,37 @@ router.delete('/invites/:id', requireRole('OWNER', 'MANAGER'), async (req: Authe
 });
 
 // GET /api/team/members — the store's people (owner + joined staff).
-router.get('/members', async (req: AuthenticatedRequest, res: Response, next) => {
+router.get('/members', requireRole('OWNER', 'MANAGER'), async (req: AuthenticatedRequest, res: Response, next) => {
   try {
     const store = await queryOne('SELECT merchant_id FROM stores WHERE id = $1', [req.storeId]);
     const rows = store
-      ? await query('SELECT id, phone, name, role FROM users WHERE merchant_id = $1 ORDER BY created_at', [store.merchant_id])
+      ? await query('SELECT id, phone, name, role, last_active_at FROM users WHERE merchant_id = $1 ORDER BY created_at', [store.merchant_id])
       : [];
-    res.json({ members: rows });
+    res.json({ members: rows.map(mapMember) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PATCH /api/team/members/:id — owner makes someone a manager or staff. It
+// applies to their next request; ending their stream makes the app reload.
+router.patch('/members/:id', requireRole('OWNER'), async (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    const { role } = UpdateMemberSchema.parse(req.body);
+    const now = new Date().toISOString();
+    const [member] = await query(
+      `UPDATE users SET role = $1, updated_at = $2 WHERE id = $3 AND merchant_id = $4 AND role <> 'OWNER'
+       RETURNING id, phone, name, role, last_active_at`,
+      [role, now, req.params.id, req.merchantId]
+    );
+    if (!member) {
+      res.status(404).json({ error: 'MEMBER_NOT_FOUND', message: 'No such team member.' });
+      return;
+    }
+    await query("UPDATE staff SET role = $1 WHERE store_id = $2 AND phone = $3 AND status = 'ACTIVE'", [role, req.storeId, member.phone]);
+    await auditLogger.log({ actorId: req.userId, actorRole: 'OWNER', storeId: req.storeId!, action: 'MEMBER_ROLE_CHANGED', entityType: 'USER', entityId: member.id, details: { role } });
+    realtimeService.disconnectUser(member.id);
+    res.json({ member: mapMember(member) });
   } catch (err) {
     next(err);
   }
@@ -150,14 +186,20 @@ router.delete('/members/:id', requireRole('OWNER'), async (req: AuthenticatedReq
       res.status(400).json({ error: 'CANNOT_REMOVE_SELF', message: 'Use Delete account in Settings to remove your own login.' });
       return;
     }
-    const removed = await query(
-      "DELETE FROM users WHERE id = $1 AND merchant_id = $2 AND role <> 'OWNER' RETURNING id",
-      [req.params.id, req.merchantId]
-    );
-    if (!removed.length) {
+    const removed = await transaction(async (client) => {
+      const { rows } = await client.query(
+        "DELETE FROM users WHERE id = $1 AND merchant_id = $2 AND role <> 'OWNER' RETURNING id, phone, name",
+        [req.params.id, req.merchantId]
+      );
+      if (rows[0]) await client.query("UPDATE staff SET status = 'REMOVED' WHERE store_id = $1 AND phone = $2", [req.storeId, rows[0].phone]);
+      return rows[0];
+    });
+    if (!removed) {
       res.status(404).json({ error: 'MEMBER_NOT_FOUND', message: 'No such team member.' });
       return;
     }
+    await auditLogger.log({ actorId: req.userId, actorRole: 'OWNER', storeId: req.storeId!, action: 'MEMBER_REMOVED', entityType: 'USER', entityId: removed.id, details: { name: removed.name } });
+    realtimeService.disconnectUser(removed.id);
     res.json({ success: true });
   } catch (err) {
     next(err);

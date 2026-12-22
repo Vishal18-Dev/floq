@@ -65,6 +65,14 @@ export interface InviteInfo {
   message?: string;
 }
 
+export interface TeamMember {
+  id: string;
+  phone: string;
+  name: string | null;
+  role: 'OWNER' | 'MANAGER' | 'STAFF';
+  lastActiveAt?: string;
+}
+
 export interface StaffInviteDTO {
   id: string;
   code: string;
@@ -151,7 +159,7 @@ class NativeApiClient {
   private merchantId: string = '';
   private storeId: string = '';
   private baseUrl: string = API_BASE;
-  private onUnauthorizedCallback?: () => void;
+  private onUnauthorizedCallback?: (code?: string) => void;
 
   public setBaseUrl(url: string) {
     this.baseUrl = url;
@@ -161,7 +169,7 @@ class NativeApiClient {
     this.authToken = token;
   }
 
-  public setUnauthorizedCallback(callback: () => void) {
+  public setUnauthorizedCallback(callback: (code?: string) => void) {
     this.onUnauthorizedCallback = callback;
   }
 
@@ -233,11 +241,13 @@ class NativeApiClient {
       });
 
       if (res.status === 401) {
-        if (this.onUnauthorizedCallback && !endpoint.includes('/auth/')) {
-          this.onUnauthorizedCallback();
-        }
         let errBody: any;
         try { errBody = await res.json(); } catch { errBody = { message: 'Unauthorized session' }; }
+        // Ignore a late answer to a login this phone has already left.
+        const mine = headers['Authorization'] === (this.authToken ? `Bearer ${this.authToken}` : undefined);
+        if (this.onUnauthorizedCallback && mine && !endpoint.includes('/auth/')) {
+          this.onUnauthorizedCallback(errBody.error);
+        }
         throw new Error(errBody.message || 'Session expired. Please log in again.');
       }
 
@@ -349,8 +359,12 @@ class NativeApiClient {
     return this.request(`/team/invites/${id}`, { method: 'DELETE' });
   }
 
-  public async getMembers(): Promise<{ members: { id: string; phone: string; name: string | null; role: 'OWNER' | 'MANAGER' | 'STAFF' }[] }> {
+  public async getMembers(): Promise<{ members: TeamMember[] }> {
     return this.request('/team/members');
+  }
+
+  public async updateMemberRole(id: string, role: 'MANAGER' | 'STAFF'): Promise<{ member: TeamMember }> {
+    return this.request(`/team/members/${id}`, { method: 'PATCH', body: JSON.stringify({ role }) });
   }
 
   public async removeMember(id: string): Promise<{ success: boolean }> {
@@ -379,7 +393,7 @@ class NativeApiClient {
     }
   }
 
-  public async getProfile(): Promise<any> {
+  public async getProfile(): Promise<{ name: string; role: UserSession['role'] }> {
     return this.request('/auth/me');
   }
 

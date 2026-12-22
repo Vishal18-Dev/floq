@@ -18,24 +18,28 @@ interface BottomNavProps {
   overdueCount?: number;
   /** When false (merchant chose cash/UPI only), the Dues tab is hidden. */
   creditEnabled?: boolean;
+  /** Owner or manager. Staff don't get Dues or Day. */
+  manager: boolean;
 }
 
 // v3 layout, floq v1.0 colours: floating charcoal bar; the active tab fills marigold.
-export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onChangeTab, mode, queueCount, overdueCount = 0, creditEnabled = true }) => {
+export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onChangeTab, mode, queueCount, overdueCount = 0, creditEnabled = true, manager }) => {
   const { bi } = useT();
 
-  const tabs: { key: TabType; k: StringKey; icon: IconName; badge?: number }[] =
+  type Tab = { key: TabType; k: StringKey; icon: IconName; badge?: number };
+  const day: Tab[] = manager ? [{ key: 'DAY', k: 'day', icon: 'bar-chart' }] : [];
+  const tabs: Tab[] =
     mode === 'RETAIL'
       ? [
           { key: 'SELL', k: 'sell', icon: 'shopping-bag' },
-          ...(creditEnabled ? [{ key: 'DUES' as TabType, k: 'dues' as StringKey, icon: 'receipt' as IconName, badge: overdueCount }] : []),
+          ...(creditEnabled && manager ? [{ key: 'DUES' as TabType, k: 'dues' as StringKey, icon: 'receipt' as IconName, badge: overdueCount }] : []),
           { key: 'STOCK', k: 'stock', icon: 'package' },
-          { key: 'DAY', k: 'day', icon: 'bar-chart' },
+          ...day,
         ]
       : [
           { key: 'SELL', k: 'sell', icon: 'shopping-bag' },
           { key: 'QUEUE', k: 'queue', icon: 'list-ordered', badge: queueCount },
-          { key: 'DAY', k: 'day', icon: 'bar-chart' },
+          ...day,
         ];
 
   return (

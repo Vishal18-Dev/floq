@@ -8,7 +8,7 @@ import { verifyFirebaseIdToken } from '../../services/firebaseAuth';
 const router = Router();
 
 /** Current effective status: a PENDING invite past its expiry reads EXPIRED. */
-function effectiveStatus(row: any): string {
+export function effectiveStatus(row: any): string {
   if (row.status === 'PENDING' && row.expires_at && new Date(row.expires_at).getTime() < Date.now()) {
     return 'EXPIRED';
   }

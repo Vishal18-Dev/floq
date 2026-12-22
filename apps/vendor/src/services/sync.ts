@@ -23,7 +23,7 @@ class NativeSyncEngine {
     // Weak signal often never flips the phone to "offline", so no network
     // change ever fires. Retry queued sales on a timer while any are waiting.
     setInterval(() => {
-      NativeStorageService.getPendingSyncItems()
+      NativeStorageService.getPendingFor(api.getStoreId())
         .then((items) => { if (items.length) this.triggerSync(); })
         .catch(() => {});
     }, RETRY_MS);
@@ -37,7 +37,7 @@ class NativeSyncEngine {
 
   private async notify() {
     const effectiveOnline = this.isOnline();
-    const pendingItems = await NativeStorageService.getPendingSyncItems();
+    const pendingItems = await NativeStorageService.getPendingFor(api.getStoreId());
     for (const listener of this.listeners) {
       try {
         listener({
@@ -85,13 +85,13 @@ class NativeSyncEngine {
   }
 
   public async triggerSync(): Promise<void> {
-    if (this.isSyncing || !this.isOnline()) return;
+    if (this.isSyncing || !this.isOnline() || !api.getAuthToken()) return;
 
     try {
       this.isSyncing = true;
       this.notify();
 
-      const pendingItems = await NativeStorageService.getPendingSyncItems();
+      const pendingItems = await NativeStorageService.getPendingFor(api.getStoreId());
       if (pendingItems.length === 0) {
         this.isSyncing = false;
         this.notify();

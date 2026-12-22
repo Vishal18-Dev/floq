@@ -1,3 +1,4 @@
+import { Alert } from 'react-native';
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getAuth } from '@react-native-firebase/auth';
@@ -5,6 +6,11 @@ import { UserSession } from '@floq/types';
 import { api } from '../services/api';
 import { authStorage } from '../services/authStorage';
 import { realtimeClient } from '../services/realtimeClient';
+import { NativeStorageService } from '../services/storage';
+import { useCatalogStore } from './useCatalogStore';
+import { useCustomersStore } from './useCustomersStore';
+import { useOrdersStore } from './useOrdersStore';
+import { useStoreStore } from './useStoreStore';
 
 /** Thrown by loginWithOtp when the verified number has no account yet, so the
  *  UI can route into the onboarding wizard carrying the idToken + phone. */
@@ -36,6 +42,10 @@ interface AuthState {
   unlockBiometric: () => void;
   setUnlockPin: (pin: string, bioOn?: boolean) => Promise<void>;
   logout: () => Promise<void>;
+  /** The server refused this login: leave, and say why if the owner removed it. */
+  signedOut: (code?: string) => Promise<void>;
+  /** Pick up a role or name changed since this phone logged in. */
+  refreshMe: () => Promise<void>;
   /** Delete the account on the server, wipe this phone's local data, sign out. */
   deleteAccount: () => Promise<void>;
   restoreSession: () => Promise<void>;
@@ -45,7 +55,7 @@ interface AuthState {
 /** Persist a fresh session and flip the store to authenticated. */
 async function applySession(set: any, get: any, session: UserSession) {
   await authStorage.saveSession(session);
-  api.setUnauthorizedCallback(() => get().logout());
+  api.setUnauthorizedCallback((code) => get().signedOut(code));
   // Just authenticated → unlocked for this run.
   set({ session, isAuthenticated: true, isLocked: false, isLoading: false, error: null });
   realtimeClient.connect();
@@ -71,7 +81,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         if (session.storeIds && session.storeIds[0]) {
           api.setStoreContext(session.merchantId, session.storeIds[0]);
         }
-        api.setUnauthorizedCallback(() => get().logout());
+        api.setUnauthorizedCallback((code) => get().signedOut(code));
 
         // Every app open requires a quick unlock when a PIN is set; if none
         // exists yet (first run after OTP), route to PIN setup instead.
@@ -143,9 +153,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const session = await api.login(phone, pin);
       await authStorage.saveSession(session);
 
-      api.setUnauthorizedCallback(() => {
-        get().logout();
-      });
+      api.setUnauthorizedCallback((code) => get().signedOut(code));
 
       set({ session, isAuthenticated: true, isLoading: false });
       realtimeClient.connect();
@@ -188,7 +196,40 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     realtimeClient.disconnect();
     await authStorage.clearSession();
     api.setAuthToken(null);
+    // The next person to log in on this phone must not see this shop's figures.
+    useCatalogStore.setState({ products: [], categories: [], dailySummary: null, dayStatus: null, carriedOverTokens: 0 });
+    useCustomersStore.setState({ customers: [] });
+    useOrdersStore.setState({ orders: [] });
+    useStoreStore.setState({ store: null, settings: null, subscription: null });
+    await NativeStorageService.clearShop().catch(() => {});
     set({ session: null, isAuthenticated: false, isLocked: false, needsPinSetup: false, isLoading: false, error: null });
+  },
+
+  signedOut: async (code) => {
+    // Several requests can be refused at once; only the first one acts.
+    if (!get().isAuthenticated) return;
+    const shop = useStoreStore.getState().store?.name || 'this shop';
+    const unsent = code === 'ACCOUNT_INACTIVE' ? (await NativeStorageService.getPendingFor(api.getStoreId()).catch(() => [])).length : 0;
+    if (!get().isAuthenticated) return;
+    set({ isAuthenticated: false });
+    await get().logout();
+    if (code === 'ACCOUNT_INACTIVE') {
+      Alert.alert(
+        `You can’t open ${shop} any more`,
+        `The owner removed this login, or the shop was deleted.${unsent ? ` ${unsent} ${unsent === 1 ? 'sale' : 'sales'} made on this phone never reached the shop. Please tell the owner.` : ''}`
+      );
+    }
+  },
+
+  refreshMe: async () => {
+    try {
+      const me = await api.getProfile();
+      const session = get().session;
+      if (!session || !me.role || (me.role === session.role && me.name === session.name)) return;
+      const next = { ...session, role: me.role, name: me.name };
+      set({ session: next });
+      await authStorage.saveSession(next);
+    } catch { /* offline: keep what we know */ }
   },
 
   deleteAccount: async () => {

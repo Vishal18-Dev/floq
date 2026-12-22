@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet, Pressable } from 'react-native';
+import { useAuthStore } from '../../store/useAuthStore';
+import { canManage } from '../../services/team';
 import { Category, DailySalesSummary, Order, PaymentMethod, Product, StoreSettings } from '@floq/types';
 import { formatINR } from '@floq/utils';
 import { palette, fonts } from '../../theme';
@@ -49,6 +51,7 @@ export const SellScreen: React.FC<Props> = ({ products, dailySummary, settings, 
 
   const local = (k: StringKey) => bi(k).secondary;
   const lf = { fontFamily: localFont() };
+  const manager = useAuthStore((s) => canManage(s.session?.role));
   const revenue = dailySummary?.revenue ?? 0;
   const orders = dailySummary?.orders ?? 0;
   const cartTotal = cart.reduce((s, c) => s + c.product.price * c.quantity, 0);
@@ -205,9 +208,13 @@ export const SellScreen: React.FC<Props> = ({ products, dailySummary, settings, 
       {/* Today + tools */}
       <View style={styles.top}>
         <View style={styles.todayRow}>
-          <Text style={styles.todayLabel}>{bi('today').primary}</Text>
-          <Text style={styles.todayAmt}>{formatINR(revenue)}</Text>
-          <Text style={styles.todayLabel}>· {orders} {t('orders')}</Text>
+          {manager ? (
+            <>
+              <Text style={styles.todayLabel}>{bi('today').primary}</Text>
+              <Text style={styles.todayAmt}>{formatINR(revenue)}</Text>
+              <Text style={styles.todayLabel}>· {orders} {t('orders')}</Text>
+            </>
+          ) : null}
         </View>
         <View style={{ flexDirection: 'row', gap: 6 }}>
           {!padMode ? (

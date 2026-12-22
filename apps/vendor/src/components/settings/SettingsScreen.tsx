@@ -11,6 +11,7 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { api, SubscriptionStatus } from '../../services/api';
 import { voiceService } from '../../services/voice';
 import { paymentAlerts, SeenAlert } from '../../services/paymentAlerts';
+import { canManage } from '../../services/team';
 import { INR, entries, daysLeft, retailPrefs } from '../../services/retail';
 import type { SecondaryLanguage } from '../../i18n/strings';
 import type { ServicePrefs, StoreSettings } from '@floq/types';
@@ -41,13 +42,14 @@ function subDetail(s: SubscriptionStatus): string {
   return 'Subscribe to keep making sales';
 }
 
-export function SettingsScreen({ onManageItems, onManageSubscription, onLogout, onBack, onBills, onProfile }: { onManageItems: () => void; onManageSubscription: () => void; onLogout: () => void; onBack: () => void; onBills: (view: 'bills' | 'setup' | 'layout') => void; onProfile: () => void }) {
+export function SettingsScreen({ onManageItems, onManageSubscription, onLogout, onBack, onBills, onProfile, onPeople }: { onManageItems: () => void; onManageSubscription: () => void; onLogout: () => void; onBack: () => void; onBills: (view: 'bills' | 'setup' | 'layout') => void; onProfile: () => void; onPeople: () => void }) {
   const store = useStoreStore((s) => s.store);
   const settings = useStoreStore((s) => s.settings);
   const subscription = useStoreStore((s) => s.subscription);
   const updateSettings = useStoreStore((s) => s.updateSettings);
   const products = useCatalogStore((s) => s.products);
   const retail = store?.mode === 'RETAIL';
+  const role = useAuthStore((s) => s.session?.role);
 
   const [upiOpen, setUpiOpen] = useState(false);
   const [upiId, setUpiId] = useState(settings?.upiId || '');
@@ -100,11 +102,14 @@ export function SettingsScreen({ onManageItems, onManageSubscription, onLogout, 
             <Text style={styles.profileName} numberOfLines={1}>{store?.name || 'Your store'}</Text>
             {store?.phone ? <Text style={styles.sub}>{store.phone}</Text> : null}
             <Text style={styles.sub}>{retail ? 'Shop' : 'Food counter'}{store?.city ? ` · ${store.city}` : ''}</Text>
-            <Text style={styles.link}>Shop details, your name and PIN</Text>
+            <Text style={styles.link}>{canManage(role) ? 'Shop details, your name and PIN' : 'Your name and PIN'}</Text>
           </View>
           <Text style={styles.chev}>›</Text>
         </TouchableOpacity>
 
+        {/* Everything below changes the shop, which the server only takes from an owner or manager. */}
+        {canManage(role) ? (
+        <>
         {/* Store */}
         <Section label="STORE">
           <View style={styles.rowCol}>
@@ -219,9 +224,10 @@ export function SettingsScreen({ onManageItems, onManageSubscription, onLogout, 
             <NavRow first title={`Subscription · ${subLabel(subscription)}`} sub={subDetail(subscription)} onPress={onManageSubscription} />
           ) : null}
           <NavRow first={!subscription || IS_PLAY_BUILD} title={retail ? 'Products and prices' : 'Menu and prices'} sub="Add, edit or remove items" onPress={onManageItems} />
+          {role === 'OWNER' ? <NavRow title="People" sub="Who can open this shop. Add or remove anyone." onPress={onPeople} /> : null}
         </Section>
-
-        <TeamSection />
+        </>
+        ) : null}
 
         <View style={{ gap: 2 }}>
           <TouchableOpacity
@@ -239,45 +245,6 @@ export function SettingsScreen({ onManageItems, onManageSubscription, onLogout, 
         </View>
       </ScrollView>
     </View>
-  );
-}
-
-// Owner-only: who can log in to this shop, and removing someone who has left.
-type Member = { id: string; phone: string; name: string | null; role: 'OWNER' | 'MANAGER' | 'STAFF' };
-function TeamSection() {
-  const session = useAuthStore((st) => st.session);
-  const [members, setMembers] = useState<Member[]>([]);
-  const owner = session?.role === 'OWNER';
-  useEffect(() => {
-    if (owner) api.getMembers().then((r) => setMembers(r.members)).catch(() => {});
-  }, [owner]);
-  const others = members.filter((m) => m.role !== 'OWNER');
-  if (!owner || !others.length) return null;
-
-  const remove = (m: Member) =>
-    Alert.alert(`Remove ${m.name || m.phone}?`, 'They will be logged out and can no longer open this shop.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: () =>
-          api.removeMember(m.id)
-            .then(() => setMembers((list) => list.filter((x) => x.id !== m.id)))
-            .catch((e) => Alert.alert('Could not remove', e?.message || 'Try again.')),
-      },
-    ]);
-
-  return (
-    <Section label="TEAM">
-      {others.map((m, i) => (
-        <View key={m.id} style={[styles.memberRow, i > 0 && styles.memberDivider]}>
-          <RowText title={m.name || m.phone} sub={`${m.role === 'MANAGER' ? 'Manager' : 'Staff'} · ${m.phone}`} />
-          <TouchableOpacity onPress={() => remove(m)} style={styles.memberRemove}>
-            <Text style={styles.deleteText}>Remove</Text>
-          </TouchableOpacity>
-        </View>
-      ))}
-    </Section>
   );
 }
 
@@ -627,9 +594,6 @@ const styles = StyleSheet.create({
   stepVal: { minWidth: 56, textAlign: 'center', fontFamily: fonts.heading, fontWeight: '800', fontSize: 16, color: palette.ink },
   logout: { alignSelf: 'flex-start', minHeight: 48, justifyContent: 'center', paddingHorizontal: 4 },
   logoutText: { fontFamily: fonts.semibold, fontSize: 16, color: palette.accentRamp[600] },
-  memberRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10, minHeight: 56 },
-  memberDivider: { borderTopWidth: 1, borderTopColor: palette.neutral[200] },
-  memberRemove: { minHeight: 48, justifyContent: 'center', paddingLeft: 12 },
   legal: { flexDirection: 'row', gap: 20, paddingHorizontal: 4, minHeight: 48, alignItems: 'center' },
   link: { fontFamily: fonts.semibold, fontSize: 15, color: palette.link },
   deleteText: { fontFamily: fonts.semibold, fontSize: 16, color: palette.accentRamp[600] },

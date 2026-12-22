@@ -4,6 +4,7 @@ import {
 } from 'react-native';
 import { useAuthStore, NeedsOnboardingError } from '../../store/useAuthStore';
 import { sendOtp, confirmOtp, onAutoVerified, OtpConfirmation } from '../../services/firebaseOtp';
+import { sendInvite } from '../../services/team';
 import { api } from '../../services/api';
 import { palette, fonts, borders, shadow } from '../../theme';
 import { HeroCard } from '../common/ui';
@@ -401,10 +402,20 @@ export function OnboardingFlow() {
         busy: false, tPhone: '',
         members: [...st.members, { id: invite.id, phone: p, role: st.tRole, title, code: invite.code }],
       });
-      const msg = `You're invited to join ${st.biz} on floq. Install the app and enter invite code ${invite.code}.`;
-      Linking.openURL(`https://wa.me/91${p}?text=${encodeURIComponent(msg)}`).catch(() => {});
+      sendInvite(p, st.biz, invite.code);
     } catch (e: any) {
       fail(e?.message || 'Could not create the invite. Try again.');
+    }
+  };
+
+  const cancelInvite = async (id: string) => {
+    if (ref.current.busy) return;
+    set({ busy: true, error: null });
+    try {
+      await api.revokeInvite(id); // the code must stop working, not just leave the list
+      set({ busy: false, members: ref.current.members.filter((m) => m.id !== id) });
+    } catch (e: any) {
+      fail(e?.message || 'Could not cancel the invite. Try again.');
     }
   };
 
@@ -426,7 +437,7 @@ export function OnboardingFlow() {
     otp: ['Enter the code', `Sent by SMS to +91 ${fmtPhone(s.phone)}.`],
     profile: ['Your name and your business', 'You can change these later in Settings.'],
     type: ['What do you run?', 'This sets up the right counter.'],
-    join_code: ['Enter your invite code', 'The owner finds it in Settings → Team.'],
+    join_code: ['Enter your invite code', 'The owner finds it in Settings → People.'],
     k_kind: ['What kind of shop?', 'We use this to suggest products and prices.'],
     k_sell: ['How do you sell?', 'Pick everything you do.'],
     k_products: ['Add your products', 'Start with what sells most — add the rest while billing.'],
@@ -505,7 +516,7 @@ export function OnboardingFlow() {
         {s.step === 'f_menu' && <MenuStep s={s} set={set} />}
         {s.step === 'f_hours' && <HoursStep s={s} set={set} toggle={toggle} />}
         {s.step === 'pay' && <PayStep s={s} set={set} />}
-        {s.step === 'team' && <TeamStep s={s} set={set} isShop={isShop} addMember={addMember} removeMember={(id) => set({ members: ref.current.members.filter((m) => m.id !== id) })} />}
+        {s.step === 'team' && <TeamStep s={s} set={set} isShop={isShop} addMember={addMember} removeMember={cancelInvite} />}
         {s.step === 'done' && <DoneStep s={s} isShop={isShop} />}
       </ScrollView>
 
@@ -653,7 +664,7 @@ function JoinStep({ s, set }: StepProps) {
           <Text style={styles.rowSub}>as {s.inviteInfo.title}{s.inviteInfo.city ? ` · ${s.inviteInfo.city}` : ''}</Text>
         </View>
       ) : (
-        <Text style={styles.hint}>The owner finds it in Settings → Team.</Text>
+        <Text style={styles.hint}>The owner finds it in Settings → People.</Text>
       )}
     </View>
   );
@@ -846,8 +857,8 @@ function PayStep({ s, set }: StepProps) {
 function TeamStep({ s, set, isShop, addMember, removeMember }: StepProps & { isShop: boolean; addMember: () => void; removeMember: (id: string) => void }) {
   const roles: [S['tRole'], string][] = isShop ? [['STAFF', 'Clerk'], ['MANAGER', 'Manager']] : [['STAFF', 'Helper'], ['MANAGER', 'Manager']];
   const hint = s.tRole === 'MANAGER'
-    ? 'Managers can also change prices, give credit and make shop orders.'
-    : isShop ? 'Clerks bill, take payments and count stock. They can’t change prices or see dues.' : 'Helpers take orders and payments and call tokens.';
+    ? `Managers can also change prices, see sales and close the day${isShop ? ', give credit and make shop orders' : ''}.`
+    : isShop ? 'Clerks bill, take payments and count stock. They can’t change prices or see sales totals or dues.' : 'Helpers take orders and payments and call tokens. They can’t change prices or see sales totals.';
   return (
     <View style={{ gap: 10 }}>
       <View style={styles.phoneBox}>
