@@ -26,3 +26,10 @@ ALTER TABLE dues_entries ADD COLUMN IF NOT EXISTS method text;
 
 -- QR orders paused by closing the day come back by themselves at this time.
 ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS qr_paused_until text;
+
+-- This file and 010_shop_snapshot were both numbered 010 when they first
+-- shipped (PRs 90 and 91), and a number runs only once, so a database may have
+-- only one of them. Everything here is safe to repeat: whichever was skipped
+-- is added now.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS shop_snapshot_json text;
+ALTER TABLE estimates ADD COLUMN IF NOT EXISTS shop_snapshot_json text;
