@@ -1,9 +1,8 @@
 import { Router, Response } from 'express';
-import { businessDate } from '@floq/utils';
+import { z } from 'zod';
 import { AuthenticatedRequest } from '../middleware/auth';
 import { analyticsService } from '../../services/analyticsService';
-import { query, queryOne, execute } from '../../db';
-import crypto from 'crypto';
+import { addCashOut, closeDay, finishOpenTokens, getDayStatus, getHistory, removeCashOut, reopenDay } from '../../services/dayCloseService';
 
 const router = Router();
 
@@ -18,87 +17,74 @@ router.get('/daily', async (req: AuthenticatedRequest, res: Response, next) => {
   }
 });
 
-// GET /api/analytics/day-status - open tokens carried over from previous days + close state
+// GET /api/analytics/day-status - what the Day screen and the wrap-up need
 router.get('/day-status', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
-    const today = businessDate();
-    const carriedRow = await queryOne(
-      `SELECT COUNT(*) as count FROM orders
-       WHERE store_id = $1 AND business_date < $2
-         AND status IN ('NEW','ACCEPTED','PREPARING','READY')`,
-      [req.storeId, today]
-    );
-    const closure = await queryOne('SELECT id FROM day_closures WHERE store_id = $1 AND business_date = $2', [
-      req.storeId,
-      today,
-    ]);
-    res.json({
-      businessDate: today,
-      carriedOverTokens: Number(carriedRow?.count || 0),
-      closed: Boolean(closure),
-    });
+    res.json(await getDayStatus(req.storeId!));
   } catch (err) {
     next(err);
   }
 });
 
-// GET /api/analytics/history - past closed days (most recent first)
+// GET /api/analytics/history - past days from the orders (most recent first)
 router.get('/history', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
-    const rows = await query(
-      `SELECT business_date, closed_at, total_revenue, total_orders, cash_revenue, upi_revenue
-       FROM day_closures WHERE store_id = $1 ORDER BY business_date DESC LIMIT 60`,
-      [req.storeId]
-    );
-    res.json({
-      days: rows.map((r: any) => ({
-        businessDate: r.business_date,
-        closedAt: r.closed_at,
-        revenue: Number(r.total_revenue || 0),
-        orders: Number(r.total_orders || 0),
-        cashRevenue: Number(r.cash_revenue || 0),
-        upiRevenue: Number(r.upi_revenue || 0),
-      })),
-    });
+    res.json({ days: await getHistory(req.storeId!) });
   } catch (err) {
     next(err);
   }
 });
 
-// POST /api/analytics/close-day - snapshot today's totals; open tokens carry over
+const Money = z.number().min(0).max(99999999);
+const CloseDaySchema = z.object({
+  openingCash: Money.optional(),
+  countedCash: Money.optional(),
+  keptForTomorrow: Money.optional(),
+  pauseQr: z.boolean().optional(),
+});
+
+// POST /api/analytics/close-day - save the wrap-up. Older apps send {}.
 router.post('/close-day', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
-    const today = businessDate();
-    const summary = await analyticsService.getDailySummary(req.storeId!, today);
+    res.json(await closeDay(req.storeId!, CloseDaySchema.parse(req.body || {}), req.userId));
+  } catch (err) {
+    next(err);
+  }
+});
 
-    const existing = await queryOne('SELECT id FROM day_closures WHERE store_id = $1 AND business_date = $2', [
-      req.storeId,
-      today,
-    ]);
-    const carriedRow = await queryOne(
-      `SELECT COUNT(*) as count FROM orders
-       WHERE store_id = $1 AND business_date <= $2
-         AND status IN ('NEW','ACCEPTED','PREPARING','READY')`,
-      [req.storeId, today]
-    );
-    const carried = Number(carriedRow?.count || 0);
-    const nowIso = new Date().toISOString();
+// POST /api/analytics/reopen-day - carry on selling; QR orders come back too
+router.post('/reopen-day', async (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    res.json(await reopenDay(req.storeId!, req.userId));
+  } catch (err) {
+    next(err);
+  }
+});
 
-    if (existing) {
-      await execute(
-        `UPDATE day_closures SET closed_at=$1, total_revenue=$2, total_orders=$3, cash_revenue=$4, upi_revenue=$5, carried_over_tokens=$6
-         WHERE id=$7`,
-        [nowIso, summary.revenue, summary.orders, summary.cashRevenue, summary.upiRevenue, carried, existing.id]
-      );
-    } else {
-      await query(
-        `INSERT INTO day_closures (id, store_id, business_date, closed_at, total_revenue, total_orders, cash_revenue, upi_revenue, carried_over_tokens)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-        [crypto.randomUUID(), req.storeId, today, nowIso, summary.revenue, summary.orders, summary.cashRevenue, summary.upiRevenue, carried]
-      );
-    }
+// POST /api/analytics/finish-tokens - hand over everything still in the queue
+router.post('/finish-tokens', async (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    res.json(await finishOpenTokens(req.storeId!, req.userId));
+  } catch (err) {
+    next(err);
+  }
+});
 
-    res.json({ success: true, summary });
+const CashOutSchema = z.object({ amount: Money.refine((n) => n > 0, 'Enter the amount taken out'), reason: z.string().max(60).optional() });
+
+// POST /api/analytics/cash-out - money taken out of the box (milk, gas)
+router.post('/cash-out', async (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    const { amount, reason } = CashOutSchema.parse(req.body);
+    res.status(201).json(await addCashOut(req.storeId!, amount, reason, req.userId));
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/cash-out/:id', async (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    res.json(await removeCashOut(req.storeId!, req.params.id));
   } catch (err) {
     next(err);
   }

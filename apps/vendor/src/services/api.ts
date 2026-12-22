@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 import {
   Category,
   CreditCustomer,
-  DailySalesSummary,
+  DailySalesSummary, DayStatus,
   Order,
   OrderStatus,
   Product,
@@ -106,11 +106,22 @@ export type BillVia = 'WHATSAPP' | 'EMAIL' | 'BOTH';
 
 export interface DayHistoryEntry {
   businessDate: string;
-  closedAt: string;
+  /** Empty when the day ended by itself, without a wrap-up. */
+  closedAt?: string;
   revenue: number;
   orders: number;
   cashRevenue: number;
   upiRevenue: number;
+  creditRevenue?: number;
+  expectedCash?: number;
+  countedCash?: number;
+}
+
+export interface CloseDayInput {
+  openingCash?: number;
+  countedCash?: number;
+  keptForTomorrow?: number;
+  pauseQr?: boolean;
 }
 
 // Resolve host: prefer explicit env var (production APK), then Expo Go LAN host, then emulator fallback
@@ -502,10 +513,10 @@ class NativeApiClient {
   }
 
   /** Record a repayment. Omit amount to settle the whole balance ("Got paid"). */
-  public async markCustomerPaid(id: string, amount?: number): Promise<{ customer: CreditCustomer }> {
+  public async markCustomerPaid(id: string, method: 'CASH' | 'UPI', amount?: number): Promise<{ customer: CreditCustomer }> {
     return this.request(`/retail/customers/${id}/paid`, {
       method: 'POST',
-      body: JSON.stringify(amount != null ? { amount } : {}),
+      body: JSON.stringify({ method, ...(amount != null ? { amount } : {}) }),
     });
   }
 
@@ -579,12 +590,29 @@ class NativeApiClient {
     return this.request(`/analytics/daily${query}`);
   }
 
-  public async getDayStatus(): Promise<{ carriedOverTokens: number; businessDate: string; closed: boolean }> {
+  public async getDayStatus(): Promise<DayStatus> {
     return this.request('/analytics/day-status');
   }
 
-  public async closeDay(): Promise<{ success: boolean; summary: DailySalesSummary }> {
-    return this.request('/analytics/close-day', { method: 'POST', body: JSON.stringify({}) });
+  public async closeDay(input: CloseDayInput): Promise<{ success: boolean; summary: DailySalesSummary; status?: DayStatus }> {
+    return this.request('/analytics/close-day', { method: 'POST', body: JSON.stringify(input) });
+  }
+
+  public async reopenDay(): Promise<DayStatus> {
+    return this.request('/analytics/reopen-day', { method: 'POST', body: '{}' });
+  }
+
+  /** Hand over every token still in the queue. */
+  public async finishTokens(): Promise<DayStatus> {
+    return this.request('/analytics/finish-tokens', { method: 'POST', body: '{}' });
+  }
+
+  public async addCashOut(amount: number, reason?: string): Promise<DayStatus> {
+    return this.request('/analytics/cash-out', { method: 'POST', body: JSON.stringify({ amount, reason }) });
+  }
+
+  public async removeCashOut(id: string): Promise<DayStatus> {
+    return this.request(`/analytics/cash-out/${id}`, { method: 'DELETE' });
   }
 
   public async getHistory(): Promise<{ days: DayHistoryEntry[] }> {

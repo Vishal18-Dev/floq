@@ -16,6 +16,7 @@ const STORE_TABLES = [
   'staff_invites',
   'ticket_sequences',
   'day_closures',
+  'cash_outs',
   'subscription_payments',
   'subscriptions',
   'store_settings',

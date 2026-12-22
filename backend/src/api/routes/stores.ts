@@ -5,6 +5,7 @@ import { UpdateStoreSettingsSchema, StoreSeedSchema } from '@floq/validation';
 import { STORE_TEMPLATES } from '@floq/constants';
 import { seedStoreContents, SeedResult } from '../../services/storeSeed';
 import crypto from 'crypto';
+import { qrPausedNow } from '../../services/qrOrdering';
 
 const router = Router();
 
@@ -26,7 +27,8 @@ function mapSettings(s: any) {
     defaultCreditLimit: s.default_credit_limit ?? undefined,
     servicePrefs: s.service_prefs_json ? safeJson(s.service_prefs_json) : undefined,
     qrEnabled: Boolean(s.qr_enabled),
-    qrPaused: Boolean(s.qr_paused),
+    qrPaused: qrPausedNow(s),
+    qrPausedUntil: !s.qr_paused && qrPausedNow(s) ? s.qr_paused_until : undefined,
     qrPayAtCounter: s.qr_pay_at_counter === undefined || s.qr_pay_at_counter === null ? true : Boolean(s.qr_pay_at_counter),
     qrMaxOpenOrders: s.qr_max_open_orders ?? 15,
     qrExpiryMinutes: s.qr_expiry_minutes ?? 10,
@@ -162,6 +164,8 @@ router.patch('/settings', requireRole('OWNER', 'MANAGER'), async (req: Authentic
         values.push(data[key]);
       }
     }
+    // The owner's own switch wins over the pause set by closing the day.
+    if (data.qrPaused !== undefined) fields.push('qr_paused_until = NULL');
     if (data.qrTickerLine !== undefined) {
       fields.push(`qr_ticker_line = $${idx++}`);
       values.push(data.qrTickerLine.trim() || null);

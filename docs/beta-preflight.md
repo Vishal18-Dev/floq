@@ -34,7 +34,7 @@ One page. Tick each box on deploy day and first-device day. Nothing here is code
 - [ ] One **UPI** sale → QR scans from *another* phone, amount pre-fills, "payment received" → token.
 - [ ] **Airplane mode** → make a cash sale → shows OFFLINE + pending count → reconnect → it syncs (no duplicate).
 - [ ] Advance a food order New → Preparing → Ready → confirm the **voice call-out** fires; Hand over → Day totals update.
-- [ ] Long-press an item → **Sold out** toggles; Day → **Close the day** works.
+- [ ] Long-press an item → **Sold out** toggles; Day → **Close the day** walks through the cash count and the Day screen then says "Closed at …".
 - [ ] Kill and reopen the app mid-session → state restored, still logged in.
 
 ## 6. Go / no-go

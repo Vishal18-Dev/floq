@@ -81,9 +81,9 @@ export async function applyPayment(
     const now = new Date().toISOString();
     const note = [opts.method, opts.note].filter(Boolean).join(' · ') || null;
     await client.query(
-      `INSERT INTO dues_entries (id, store_id, customer_id, order_id, kind, amount, note, business_date, created_at)
-       VALUES ($1, $2, $3, $4, 'PAYMENT', $5, $6, $7, $8)`,
-      [crypto.randomUUID(), storeId, customerId, opts.orderId || null, -amount, note, istBusinessDate(), now]
+      `INSERT INTO dues_entries (id, store_id, customer_id, order_id, kind, amount, note, method, business_date, created_at)
+       VALUES ($1, $2, $3, $4, 'PAYMENT', $5, $6, $7, $8, $9)`,
+      [crypto.randomUUID(), storeId, customerId, opts.orderId || null, -amount, note, opts.method || null, istBusinessDate(), now]
     );
 
     const open = (

@@ -28,6 +28,7 @@ export async function seedDatabase(force: boolean = false): Promise<void> {
       'dues_entries',
       'credit_customers',
       'day_closures',
+      'cash_outs',
       'ticket_sequences',
       'queue_tickets',
       'payments',

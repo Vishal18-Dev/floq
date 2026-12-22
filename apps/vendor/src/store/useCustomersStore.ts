@@ -10,7 +10,7 @@ interface CustomersState {
    *  recorded it via the order); keeps Dues in sync without a reload. */
   applyCharge: (customerId: string, amount: number) => void;
   /** Settle a balance — calls the API, then updates locally. */
-  markPaid: (customerId: string) => Promise<void>;
+  markPaid: (customerId: string, method: 'CASH' | 'UPI') => Promise<void>;
   addCustomer: (data: { name: string; kind: 'SHOP' | 'REGULAR'; phone?: string; creditLimit?: number }) => Promise<CreditCustomer>;
 }
 
@@ -39,12 +39,12 @@ export const useCustomersStore = create<CustomersState>((set, get) => ({
     }));
   },
 
-  markPaid: async (customerId) => {
+  markPaid: async (customerId, method) => {
     // Optimistic: clear the balance now, roll back if the server rejects.
     const prev = get().customers;
     set({ customers: prev.map((c) => (c.id === customerId ? { ...c, owes: 0, oldestDueAt: undefined } : c)) });
     try {
-      const res = await api.markCustomerPaid(customerId);
+      const res = await api.markCustomerPaid(customerId, method);
       set((s) => ({ customers: s.customers.map((c) => (c.id === customerId ? res.customer : c)) }));
     } catch {
       set({ customers: prev });

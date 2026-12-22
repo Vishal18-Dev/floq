@@ -3,6 +3,7 @@ import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet, Alert,
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import { IS_PLAY_BUILD } from '../../services/storeBuild';
+import { clock } from '../day/dayText';
 import { palette, fonts } from '../../theme';
 import { useStoreStore } from '../../store/useStoreStore';
 import { useCatalogStore } from '../../store/useCatalogStore';
@@ -438,7 +439,7 @@ function QrSection({ save, settings, slug, storeName }: { save: (u: Partial<Stor
         <>
           <Switch
             title="Pause for now"
-            sub={paused ? 'Paused — the page asks people to order at the counter' : 'Use it in a rush or when the kitchen is full'}
+            sub={paused ? (settings?.qrPausedUntil ? `Day closed. Back on by itself at ${clock(settings.qrPausedUntil)}` : 'Paused — the page asks people to order at the counter') : 'Use it in a rush or when the kitchen is full'}
             on={paused}
             onPress={() => save({ qrPaused: !paused }, !paused ? 'QR orders paused.' : 'QR orders are back on.')}
           />

@@ -35,11 +35,16 @@ export interface QrSettings {
 
 const KITCHEN = "('ACCEPTED','PREPARING')";
 
+/** Paused by hand, or since the day was closed and until the shop opens again. */
+export function qrPausedNow(s: any): boolean {
+  return Boolean(s?.qr_paused) || Boolean(s?.qr_paused_until && s.qr_paused_until > new Date().toISOString());
+}
+
 export async function getQrSettings(storeId: string): Promise<QrSettings> {
   const s = await queryOne('SELECT * FROM store_settings WHERE store_id = $1', [storeId]);
   return {
     enabled: Boolean(s?.qr_enabled),
-    paused: Boolean(s?.qr_paused),
+    paused: qrPausedNow(s),
     payAtCounter: s?.qr_pay_at_counter === undefined || s?.qr_pay_at_counter === null ? true : Boolean(s.qr_pay_at_counter),
     maxOpenOrders: Number(s?.qr_max_open_orders) || 15,
     expiryMinutes: Number(s?.qr_expiry_minutes) || 10,

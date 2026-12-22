@@ -192,6 +192,16 @@ export default function App() {
     return () => sub.remove();
   }, [isAuthenticated, refreshOrders]);
 
+  // The Day tab always opens on today's figures, also when the app was left
+  // open overnight and a new day has begun.
+  useEffect(() => {
+    if (!isAuthenticated || activeTab !== 'DAY') return;
+    const load = () => { loadAnalytics(); loadDayStatus(); };
+    load();
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') load(); });
+    return () => sub.remove();
+  }, [isAuthenticated, activeTab, loadAnalytics, loadDayStatus]);
+
   // Confirm QR payments from the phone's UPI alerts (food mode, once allowed).
   // Alerts that arrive offline wait on the phone and go when the network is back.
   useEffect(() => {
@@ -517,10 +527,9 @@ export default function App() {
                 summary={dailySummary}
                 products={products}
                 customers={customers}
-                onCloseDay={() => api.closeDay().then(() => { refreshAnalytics(); })}
               />
             ) : (
-              <DayScreen dailySummary={dailySummary} onCloseDay={() => api.closeDay().then(() => { refreshAnalytics(); })} onManageItems={() => setItemsOpen(true)} />
+              <DayScreen dailySummary={dailySummary} products={products} onManageItems={() => setItemsOpen(true)} />
             )
           )}
           {activeTab === 'SETTINGS' && (
