@@ -8,6 +8,7 @@ import { auditLogger } from './auditLogger';
 import { realtimeService } from './realtimeService';
 import { HttpError } from '../api/middleware/errorHandler';
 import { kitchenWaitMinutes } from './kitchenLine';
+import { forgetOldQrDevices } from './qrVisitors';
 
 /**
  * QR ordering: a customer scans the shop's QR, orders from /o/<slug>, and pays
@@ -416,11 +417,14 @@ export async function tickerLines(storeId: string): Promise<string[]> {
 }
 
 let sweeper: NodeJS.Timeout | null = null;
-/** Run the expiry sweep every minute (server process only). */
+/** Run the expiry sweep every minute, and clear old visitor codes on start and daily (server process only). */
 export function startQrExpirySweeper(): void {
   if (sweeper) return;
   sweeper = setInterval(() => {
     expireStaleQrOrders().catch((err) => console.error('[FLOQ qr expiry]', err));
   }, 60 * 1000);
   sweeper.unref();
+  const forget = () => forgetOldQrDevices().catch((err) => console.error('[FLOQ qr visitor]', err));
+  forget();
+  setInterval(forget, 86400000).unref();
 }

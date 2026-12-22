@@ -111,6 +111,23 @@ export function WeekScreen({ food }: { food: boolean }) {
         {week.up.length ? <Changes title="Selling more" items={week.up} /> : null}
         {week.down.length ? <Changes title="Selling less" items={week.down} /> : null}
 
+        {week.returning ? (
+          <View style={s.card}>
+            <Text style={s.cardTitle}>Coming back</Text>
+            {week.returning.ready ? (
+              <>
+                <Text style={s.name}><Text style={s.strong}>{week.returning.returned} of {week.returning.customers}</Text> QR customers had ordered before.</Text>
+                {week.returning.missingRegulars ? (
+                  <Text style={[s.name, s.change, s.rule]}>About {week.returning.missingRegulars} {week.returning.missingRegulars === 1 ? 'regular has' : 'regulars have'} not ordered by QR for 3 weeks.</Text>
+                ) : null}
+                <Text style={s.hint}>Counts phones that order by QR, so the real number may be a little higher.</Text>
+              </>
+            ) : (
+              <Text style={s.muted}>floq has started counting QR customers who return. You will see it here from {dayWord(week.returning.readyOn)}.</Text>
+            )}
+          </View>
+        ) : null}
+
         {week.previous === null && week.current ? (
           <View style={s.card}>
             <Text style={s.cardTitle}>More after two weeks</Text>

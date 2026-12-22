@@ -1,6 +1,7 @@
 import { ItemChange, WeekDay, WeekFinding, WeekSummary } from '@floq/types';
 import { DAY_START_HOUR, businessDate, businessDayRange, businessHour, shiftDate } from '@floq/utils';
 import { query, queryOne } from '../db';
+import { returningCustomers } from './qrVisitors';
 
 /**
  * The owner's week: sales against the week before, busy hours, and items going
@@ -96,7 +97,7 @@ export async function getWeek(storeId: string, date?: string, now: Date = new Da
   const hoursStart = shiftDate(hoursEnd, -7 * HOURS_WEEKS);
   const readFrom = [shiftDate(start, -21), hoursStart].sort()[0];
 
-  const [orders, closures, firstRow, items, itemsBefore] = await Promise.all([
+  const [orders, closures, firstRow, items, itemsBefore, returning] = await Promise.all([
     query(
       `SELECT created_at, total FROM orders
         WHERE store_id = $1 AND created_at >= $2 AND created_at < $3 AND status != 'CANCELLED'`,
@@ -106,6 +107,7 @@ export async function getWeek(storeId: string, date?: string, now: Date = new Da
     queryOne("SELECT MIN(created_at) AS first FROM orders WHERE store_id = $1 AND status != 'CANCELLED'", [storeId]),
     itemsSold(storeId, iso(startMs), iso(untilMs)),
     itemsSold(storeId, iso(startMs - 7 * DAY_MS), iso(untilMs - 7 * DAY_MS)),
+    returningCustomers(storeId, start, current ? today : end),
   ]);
 
   const firstDay = firstRow?.first ? businessDate(new Date(firstRow.first)) : null;
@@ -182,6 +184,6 @@ export async function getWeek(storeId: string, date?: string, now: Date = new Da
     orders: days.reduce((n, d) => n + d.orders, 0),
     days,
     previous: comparable ? previous : null,
-    up, down, findings, hours,
+    up, down, findings, hours, returning,
   };
 }

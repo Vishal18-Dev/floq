@@ -489,6 +489,11 @@ export type WeekFinding =
   | { kind: 'ITEM_DOWN'; name: string; now: number; before: number; unit: 'UNIT' | 'GRAM' }
   | { kind: 'BEST_DAY'; businessDate: string; revenue: number };
 
+/** QR customers who came back. Phones are counted, not people, so it is always a little low. */
+export type ReturningCustomers =
+  | { ready: false; readyOn: string }
+  | { ready: true; customers: number; returned: number; missingRegulars: number };
+
 /** GET /api/analytics/week. Weeks run Monday to Sunday, in 4 am business days. */
 export interface WeekSummary {
   start: string;
@@ -506,6 +511,8 @@ export interface WeekSummary {
   findings: WeekFinding[];
   /** Average bills an hour over the last 4 weeks: [Monday..Sunday][0..23]. Null under two weeks of sales. */
   hours: number[][] | null;
+  /** Null when the shop has no, or too few, QR customers this week. */
+  returning: ReturningCustomers | null;
 }
 
 /** One "cash taken out" note: money that left the box during the day. */

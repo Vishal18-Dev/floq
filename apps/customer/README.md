@@ -31,6 +31,10 @@ Unpaid orders cancel themselves after the shop's expiry (10 min by default).
 The page remembers the open order on the phone, so coming back from the UPI
 app, reloading, or reopening the link shows the token again.
 
+Placing an order also sets a random `floq_visitor` cookie, used only to count
+returning customers (`backend/src/services/qrVisitors.ts`). Only looking at the
+menu sets nothing.
+
 ## Try it locally
 
 Start the backend (`npm run dev:backend`), turn on QR ordering for a store

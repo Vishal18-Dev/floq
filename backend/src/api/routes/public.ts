@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { query, queryOne } from '../../db';
 import { realtimeService } from '../../services/realtimeService';
+import { qrDevice, rememberQrDevice } from '../../services/qrVisitors';
 import { getQrSettings, qrState, placeQrOrder, publicOrderView, menuTags, tickerLines } from '../../services/qrOrdering';
 
 const router = Router();
@@ -145,6 +146,7 @@ router.post('/stores/:slug/orders', async (req: Request, res: Response, next) =>
     }
 
     const { order, upiUri } = await placeQrOrder(store, parsed.data);
+    await rememberQrDevice(order.id, qrDevice(req, res, store.id));
     const view = await publicOrderView(order.id);
     res.status(201).json({ ...view, upiUri });
   } catch (err) {
