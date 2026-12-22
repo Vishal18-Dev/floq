@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101317">
+<meta name="robots" content="noindex">
+<title>floq admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..800&display=swap">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23101317'/%3E%3Ccircle cx='16' cy='16' r='7' fill='none' stroke='%23C9F158' stroke-width='3.4'/%3E%3C/svg%3E">
+<style>
+/* floq's own dashboard. Served by the backend at /admin, data from /api/dashboard.
+   No build step: plain HTML, CSS, JS. Made for a phone first. */
+:root{--ink:#101317;--lime:#C9F158;--paper:#F4F5F1;--mist:#ECEEE8;--slate:#5B626C;--line:#D5D9D0;--bad:#A32A12}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 16px/22px 'Anek Latin','Anek Devanagari',system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;overflow-wrap:anywhere}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{opacity:.55;cursor:default}
+*:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+[hidden]{display:none!important}
+.wrap{max-width:640px;margin:0 auto;padding-inline:16px}
+.top{background:var(--ink);color:var(--paper);padding:max(14px,env(safe-area-inset-top)) 0 20px}
+.bar{display:flex;justify-content:space-between;align-items:center;min-height:44px}
+.bar b{font-size:20px;font-weight:700}
+.bar button{background:none;border:0;color:#CDD2D9;min-height:44px;padding:0 0 0 16px}
+.nums{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:8px 0 0}
+.nums div{display:flex;flex-direction:column-reverse}
+.nums dd{margin:0;font-size:32px;line-height:36px;font-weight:700;font-variant-numeric:tabular-nums}
+.nums dd small{font-size:16px;line-height:1;font-weight:400;color:#CDD2D9}
+.nums dt{color:#CDD2D9;font-size:15px}
+h2{font-size:20px;line-height:26px;font-weight:700;margin:28px 0 10px}
+.card{background:#fff;border-radius:18px;padding:16px;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.name{font-size:18px;font-weight:700}
+.amt{font-size:20px;font-weight:700;flex:none;font-variant-numeric:tabular-nums}
+.sub{color:var(--slate)}
+.warn{color:var(--bad);font-weight:600}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:14px;border:1px solid var(--line);background:#fff;color:var(--ink);font-weight:600;text-decoration:none}
+.btn.go{background:var(--ink);border-color:var(--ink);color:var(--lime);flex:1}
+.empty{color:var(--slate);margin:0}
+.find{display:flex;gap:8px;margin-bottom:10px}
+.find input,.find select{min-height:46px;border:1px solid var(--line);border-radius:14px;background:#fff;padding:0 12px;font-size:16px}
+.find input{flex:1}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;margin:10px 0 0}
+.facts dt{color:var(--slate)}.facts dd{margin:0;text-align:right}
+.msg{position:sticky;top:8px;z-index:2;background:var(--ink);color:var(--paper);border-radius:14px;padding:12px 16px;margin-top:12px}
+.msg.err{background:var(--bad)}
+.in{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;justify-content:center;max-width:360px;margin:auto;padding:24px}
+.in h1{font-size:32px;line-height:36px;margin:0 0 8px}
+.in p{margin:0 0 20px;color:var(--slate)}
+#gbtn{min-height:44px}
+footer{padding:20px 0 max(32px,env(safe-area-inset-bottom));color:var(--slate);font-size:15px}
+</style>
+</head>
+<body>
+<main id="signin" class="in" hidden>
+  <h1>floq admin</h1>
+  <p id="signmsg" role="status">Sign in with your Google account.</p>
+  <div id="gbtn"></div>
+</main>
+<div id="dash" hidden>
+  <header class="top"><div class="wrap">
+    <div class="bar"><b>floq admin</b><button id="out">Sign out</button></div>
+    <dl class="nums" id="nums"></dl>
+  </div></header>
+  <main class="wrap">
+    <div id="msg" class="msg" role="status" hidden></div>
+    <h2 id="payh">Payments to approve</h2><div id="pay"></div>
+    <h2 id="callh">Needs a call today</h2><div id="calls"></div>
+    <h2>All shops</h2>
+    <div class="find">
+      <input id="q" type="search" placeholder="Name, city or phone" aria-label="Search shops">
+      <select id="f" aria-label="Show"><option value="">All</option><option value="paid">Paying</option><option value="trial">On trial</option><option value="expired">Ended</option></select>
+    </div>
+    <div id="shops"></div>
+    <footer id="when"></footer>
+  </main>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const inr = (n) => '₹' + Number(n).toLocaleString('en-IN');
+const TZ = { timeZone: 'Asia/Kolkata' };
+const date = (iso) => new Date(iso).toLocaleDateString('en-IN', { ...TZ, day: 'numeric', month: 'short', year: 'numeric' });
+const time = (iso) => new Date(iso).toLocaleString('en-IN', { ...TZ, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const days = (n) => n + (n === 1 ? ' day' : ' days');
+const ago = (n) => (n <= 0 ? 'today' : n === 1 ? 'yesterday' : days(n) + ' ago');
+let data = null;
+let ask = null; // { id, action } while a payment waits for "are you sure"
+let busy = false;
+
+async function api(path, options = {}) {
+  let res;
+  try {
+    res = await fetch('/api/dashboard' + path, { ...options, headers: { 'Content-Type': 'application/json' } });
+  } catch {
+    throw new Error('No connection. Check your internet and try again.');
+  }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(body.message || 'Something went wrong. Please try again.'), { status: res.status });
+  return body;
+}
+
+let msgTimer;
+function say(text, bad) {
+  clearTimeout(msgTimer);
+  $('msg').textContent = text;
+  $('msg').className = bad ? 'msg err' : 'msg';
+  $('msg').hidden = !text;
+  if (text && !bad) msgTimer = setTimeout(() => { $('msg').hidden = true; }, 6000);
+}
+
+function contact(name, phone) {
+  const n = String(phone || '').replace(/\D/g, '').slice(-10);
+  if (n.length < 10) return '';
+  const hi = encodeURIComponent('Hi ' + name + ', this is floq.');
+  return `<a class="btn" href="tel:+91${n}" aria-label="Call ${esc(name)}">Call</a><a class="btn" href="https://wa.me/91${n}?text=${hi}" target="_blank" rel="noopener" aria-label="WhatsApp ${esc(name)}">WhatsApp</a>`;
+}
+
+function buttons(id, shop, amount, late) {
+  if (ask && ask.id === id) {
+    const yes = ask.action === 'approve';
+    return `<p>${yes ? `Is ${inr(amount)} from ${esc(shop)} in your UPI app? This activates the shop.` : `Mark ${inr(amount)} from ${esc(shop)} as not received? The shop moves to your call list.`}</p>
+      <div class="acts"><button class="btn go" data-do="yes"${busy ? ' disabled' : ''}>${busy ? 'Saving…' : yes ? 'Yes, activate' : 'Not received'}</button><button class="btn" data-do="no"${busy ? ' disabled' : ''}>Cancel</button></div>`;
+  }
+  return `<div class="acts"><button class="btn${late ? '' : ' go'}" data-do="approve" data-id="${esc(id)}">${late ? 'Money came, approve' : 'Approve'}</button>${late ? '' : `<button class="btn" data-do="reject" data-id="${esc(id)}">Not received</button>`}</div>`;
+}
+
+const WHY = {
+  NOT_RECEIVED: (c) => `Said they paid ${inr(c.amount)} ${ago(c.days)}, but it didn't arrive`,
+  ENDING: (c, s) => `${s.status === 'trial' ? 'Free trial' : 'Plan'} ends in ${days(c.days)}`,
+  ENDED: (c, s) => `${s.plan ? 'Plan' : 'Free trial'} ended ${ago(c.days)}`,
+  NO_BILLS: (c) => `Signed up ${ago(c.days)}, no bill yet`,
+  QUIET: (c) => `Last bill was ${ago(c.days)}`,
+};
+
+function planText(s) {
+  if (s.status === 'new') return 'Not opened yet';
+  if (s.status === 'trial') return `Free trial, ${days(s.daysLeft)} left`;
+  if (s.status === 'expired') return (s.plan ? 'Plan' : 'Free trial') + ' ended ' + date(s.endsAt);
+  if (!s.paid) return 'Active, no payment recorded';
+  return `${s.plan === 'annual' ? 'Yearly' : 'Monthly'}, ${days(s.daysLeft)} left`;
+}
+
+function drawShops() {
+  const q = $('q').value.trim().toLowerCase();
+  const f = $('f').value;
+  const list = data.shops.filter((s) => (!f || (f === 'paid' ? s.paid : s.status === f)) && (!q || [s.name, s.city, s.phone].join(' ').toLowerCase().includes(q)));
+  $('shops').innerHTML = list.map((s) => `<article class="card">
+    <div class="name">${esc(s.name)}</div>
+    <div class="sub">${[s.city, s.phone].filter(Boolean).map(esc).join(', ')}</div>
+    <dl class="facts"><dt>Plan</dt><dd>${esc(planText(s))}</dd>
+    <dt>Bills in 7 days</dt><dd>${s.billsThisWeek}</dd>
+    <dt>Last opened</dt><dd>${s.lastOpenedAt ? time(s.lastOpenedAt) : 'Not recorded'}</dd></dl>
+    <div class="acts">${contact(s.name, s.phone)}</div></article>`).join('') || `<p class="empty">${data.shops.length ? 'No shop matches.' : 'No shops yet.'}</p>`;
+}
+
+function draw() {
+  const n = data.numbers;
+  $('nums').innerHTML = [
+    ['Made a bill in 7 days', `${n.activeShops} <small>of ${n.totalShops}</small>`],
+    ['New in 7 days', n.newThisWeek],
+    ['Paying shops', n.payingShops],
+    ['Collected this month', inr(n.collectedThisMonth)],
+  ].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  document.title = (data.pending.length ? `(${data.pending.length}) ` : '') + 'floq admin';
+  $('payh').textContent = 'Payments to approve' + (data.pending.length ? ` (${data.pending.length})` : '');
+  $('pay').innerHTML = data.pending.map((p) => `<article class="card">
+    <div class="row"><span class="name">${esc(p.shopName)}</span><span class="amt">${inr(p.amount)}</span></div>
+    <div class="sub">${p.plan === 'annual' ? 'Yearly' : 'Monthly'} plan, ${time(p.submittedAt)}</div>
+    <div>${p.upiReference ? 'UPI reference ' + esc(p.upiReference) : 'No UPI reference given'}</div>
+    ${p.sameShop > 1 ? `<div class="warn">This shop sent ${p.sameShop} requests. Approve only what you received.</div>` : ''}
+    ${buttons(p.id, p.shopName, p.amount)}</article>`).join('') || '<p class="empty">Nothing waiting.</p>';
+  const shop = new Map(data.shops.map((s) => [s.id, s]));
+  $('callh').textContent = 'Needs a call today' + (data.calls.length ? ` (${data.calls.length})` : '');
+  $('calls').innerHTML = data.calls.map((c) => {
+    const s = shop.get(c.shopId);
+    return `<article class="card"><div class="name">${esc(s.name)}</div><div>${esc(WHY[c.reason](c, s))}</div>
+      <div class="acts">${contact(s.name, s.phone)}</div>${c.paymentId ? buttons(c.paymentId, s.name, c.amount, true) : ''}</article>`;
+  }).join('') || '<p class="empty">Nobody needs a call.</p>';
+  drawShops();
+  $('when').textContent = 'Updated ' + time(new Date().toISOString());
+}
+
+async function load() {
+  try {
+    data = await api('');
+    $('signin').hidden = true;
+    $('dash').hidden = false;
+    draw();
+  } catch (e) {
+    if (e.status === 401) return showSignIn();
+    if (data) return say(e.message, true);
+    $('signmsg').textContent = e.message;
+    $('signin').hidden = false;
+  }
+}
+
+let googleReady = false;
+async function showSignIn() {
+  data = null;
+  $('dash').hidden = true;
+  $('signin').hidden = false;
+  if (googleReady) return;
+  try {
+    const { googleClientId } = await api('/config');
+    if (!googleClientId) { $('signmsg').textContent = 'Sign-in is not set up on the server yet.'; return; }
+    await new Promise((ok, fail) => {
+      const s = document.createElement('script');
+      s.src = 'https://accounts.google.com/gsi/client';
+      s.onload = ok;
+      s.onerror = () => fail(new Error('Google sign-in did not load. Reload the page to try again.'));
+      document.head.append(s);
+    });
+    google.accounts.id.initialize({
+      client_id: googleClientId,
+      callback: async ({ credential }) => {
+        $('signmsg').textContent = 'Signing in…';
+        try {
+          await api('/session', { method: 'POST', body: JSON.stringify({ credential }) });
+          await load();
+        } catch (e) {
+          $('signmsg').textContent = e.message;
+        }
+      },
+    });
+    google.accounts.id.renderButton($('gbtn'), { theme: 'filled_black', size: 'large', shape: 'pill', text: 'signin_with' });
+    googleReady = true;
+  } catch (e) {
+    $('signmsg').textContent = e.message;
+  }
+}
+
+document.addEventListener('click', async (ev) => {
+  const b = ev.target.closest('[data-do]');
+  if (!b || busy) return;
+  const act = b.dataset.do;
+  if (act === 'approve' || act === 'reject') { ask = { id: b.dataset.id, action: act }; return draw(); }
+  if (act === 'no') { ask = null; return draw(); }
+  const { id, action } = ask;
+  busy = true;
+  draw();
+  try {
+    const res = await api(`/payments/${encodeURIComponent(id)}/${action}`, { method: 'POST' });
+    say(action === 'reject' ? 'Marked as not received.' : res.periodEnd ? 'Shop activated until ' + date(res.periodEnd) + '.' : 'This payment was already approved.');
+  } catch (e) {
+    say(e.message, true);
+  }
+  busy = false;
+  ask = null;
+  await load();
+});
+$('q').addEventListener('input', drawShops);
+$('f').addEventListener('change', drawShops);
+$('out').addEventListener('click', async () => {
+  try { await api('/session', { method: 'DELETE' }); showSignIn(); } catch (e) { say(e.message, true); }
+});
+// Fresh whenever you look: on coming back to the page, and once a minute while it's open.
+const refresh = () => { if (data && !document.hidden && !ask && !busy) load(); };
+document.addEventListener('visibilitychange', refresh);
+setInterval(refresh, 60000);
+load();
+</script>
+</body>
+</html>

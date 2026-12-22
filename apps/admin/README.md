@@ -1,15 +1,22 @@
-# FLOQ Platform Admin App (Future Client)
+# floq admin dashboard
 
-## Architectural Boundary
+floq's own page for running the business: subscription payments to approve, shops that
+need a call, the shop list and a few numbers. One static file, `index.html`, served by the
+backend at `/admin`. Data comes from `/api/dashboard`.
 
-The Admin App is designed for platform operators to manage merchants, monitor system health, and oversee financial settlements.
+It shows shops only. It never shows a shop's customers, their dues or its sales amounts.
 
-Key Responsibilities:
-1. Multi-merchant onboarding, verification, and KYC status.
-2. System-wide throughput monitoring (Orders/sec, UPI settlement reliability, peak platform load).
-3. Support tooling (order lookups, merchant configuration overrides, dispute handling).
-4. Store template management.
+## Turning on sign-in
 
-## Shared Platform Integration
-- Consumes the same backend database models & `@floq/types`.
-- Enforces platform-level RBAC without disrupting merchant tenant isolation.
+Sign-in is Google, limited to the emails you list. Until both values are set, nobody can sign in.
+
+1. In Google Cloud Console, go to **APIs & Services > Credentials** and create an **OAuth client ID**
+   of type **Web application**. Under **Authorized JavaScript origins** add `https://floq.onrender.com`
+   (and any other address the backend is served from). No redirect URI is needed.
+2. In Render, open the backend's **Environment** page and set:
+   - `ADMIN_GOOGLE_CLIENT_ID`: the client ID from step 1
+   - `ADMIN_EMAILS`: the Google emails that may sign in, separated by commas
+3. Open `https://floq.onrender.com/admin`.
+
+Removing an email from `ADMIN_EMAILS` locks it out as soon as the backend restarts.
+A sign-in lasts 14 days.

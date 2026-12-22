@@ -50,6 +50,12 @@ export const config = {
   jwtSecret,
   adminKey,
   allowMockPayments,
+  // Owner dashboard (/admin): Google sign-in, only for these emails. Env only,
+  // since this repo is public; unset means nobody can sign in.
+  dashboard: {
+    googleClientId: (process.env.ADMIN_GOOGLE_CLIENT_ID || '').trim(),
+    emails: (process.env.ADMIN_EMAILS || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
+  },
   // PIN policy (phone + fixed PIN auth). 4 digits by default; tune via env.
   pinLength: parseInt(process.env.PIN_LENGTH || '4', 10),
   pinMaxAttempts: parseInt(process.env.PIN_MAX_ATTEMPTS || '5', 10),

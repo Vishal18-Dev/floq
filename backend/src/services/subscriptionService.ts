@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { query, queryOne, execute } from '../db';
+import { query, queryOne, execute, transaction } from '../db';
 import { config } from '../config';
 
 export type Plan = 'monthly' | 'annual';
@@ -40,7 +40,7 @@ async function ensureRow(storeId: string): Promise<any> {
 }
 
 /** Resolve the stored row to an effective status using the clock. */
-function effective(row: any): { status: SubStatus['status']; end: string | null } {
+export function effective(row: any): { status: SubStatus['status']; end: string | null } {
   const now = Date.now();
   if (row.status === 'active') {
     const end = row.current_period_end;
@@ -99,22 +99,36 @@ export const subscriptionService = {
   async verifyPayment(paymentId: string) {
     const pay = await queryOne('SELECT * FROM subscription_payments WHERE id=$1', [paymentId]);
     if (!pay) return { ok: false as const, error: 'PAYMENT_NOT_FOUND' };
-    if (pay.status === 'verified') return { ok: true as const, alreadyVerified: true, storeId: pay.store_id };
-    const plan = pay.plan as Plan;
-    const sub = await queryOne('SELECT * FROM subscriptions WHERE store_id=$1', [pay.store_id]);
-    const unexpired = sub?.current_period_end && new Date(sub.current_period_end).getTime() > Date.now();
-    const base = unexpired ? new Date(sub.current_period_end).getTime() : Date.now();
-    const periodEnd = new Date(base + (plan === 'annual' ? 365 * DAY : 30 * DAY)).toISOString();
-    const now = new Date().toISOString();
     await ensureRow(pay.store_id);
-    await execute(
-      `UPDATE subscriptions SET plan=$1, status='active', current_period_end=$2, updated_at=$3 WHERE store_id=$4`,
-      [plan, periodEnd, now, pay.store_id]
-    );
-    await execute(
-      `UPDATE subscription_payments SET status='verified', verified_at=$1, period_end=$2 WHERE id=$3`,
-      [now, periodEnd, paymentId]
-    );
-    return { ok: true as const, storeId: pay.store_id, plan, periodEnd };
+    const plan = pay.plan as Plan;
+    const now = new Date().toISOString();
+    return transaction(async (client) => {
+      // Claim the payment first: a double tap, or two open tabs, must not add the period twice.
+      const claimed = await client.query(
+        `UPDATE subscription_payments SET status='verified', verified_at=$1 WHERE id=$2 AND status<>'verified'`,
+        [now, paymentId]
+      );
+      if (!claimed.rowCount) return { ok: true as const, alreadyVerified: true, storeId: pay.store_id as string };
+      // Locked, so two payments from one shop approved together both count.
+      const sub = (await client.query('SELECT current_period_end FROM subscriptions WHERE store_id=$1 FOR UPDATE', [pay.store_id])).rows[0];
+      const end = sub?.current_period_end ? new Date(sub.current_period_end).getTime() : 0;
+      const base = Math.max(end, Date.now());
+      const periodEnd = new Date(base + (plan === 'annual' ? 365 * DAY : 30 * DAY)).toISOString();
+      await client.query(
+        `UPDATE subscriptions SET plan=$1, status='active', current_period_end=$2, updated_at=$3 WHERE store_id=$4`,
+        [plan, periodEnd, now, pay.store_id]
+      );
+      await client.query('UPDATE subscription_payments SET period_end=$1 WHERE id=$2', [periodEnd, paymentId]);
+      return { ok: true as const, storeId: pay.store_id as string, plan, periodEnd };
+    });
+  },
+
+  /** Admin: the money never arrived. Only a waiting payment can be turned down;
+   *  verifyPayment still accepts it later if the money turns up. */
+  async rejectPayment(paymentId: string) {
+    const pay = await queryOne('SELECT store_id FROM subscription_payments WHERE id=$1', [paymentId]);
+    if (!pay) return { ok: false as const, error: 'PAYMENT_NOT_FOUND' };
+    const changed = await execute(`UPDATE subscription_payments SET status='rejected' WHERE id=$1 AND status='pending'`, [paymentId]);
+    return changed ? { ok: true as const, storeId: pay.store_id as string } : { ok: false as const, error: 'NOT_PENDING' };
   },
 };

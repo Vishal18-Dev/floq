@@ -31,17 +31,20 @@ import teamRouter from './api/routes/team';
 import invitesRouter from './api/routes/invites';
 import billsRouter from './api/routes/bills';
 import billPagesRouter from './api/routes/billPages';
+import dashboardRouter from './api/routes/dashboard';
 
-// The customer QR page, read once at boot. Works from src (tsx, tests) and dist.
-const customerPage: string | null = (() => {
+// A static page from apps/, read once at boot. Works from src (tsx, tests) and dist.
+function readPage(file: string): string | null {
   const candidates = [
-    path.join(__dirname, '../../apps/customer/index.html'),
-    path.join(process.cwd(), 'apps/customer/index.html'),
-    path.join(process.cwd(), '../apps/customer/index.html'),
+    path.join(__dirname, '../../apps', file),
+    path.join(process.cwd(), 'apps', file),
+    path.join(process.cwd(), '../apps', file),
   ];
-  const file = candidates.find((f) => fs.existsSync(f));
-  return file ? fs.readFileSync(file, 'utf8') : null;
-})();
+  const found = candidates.find((f) => fs.existsSync(f));
+  return found ? fs.readFileSync(found, 'utf8') : null;
+}
+const customerPage = readPage('customer/index.html');
+const dashboardPage = readPage('admin/index.html');
 
 export function createServer() {
   const app = express();
@@ -140,6 +143,25 @@ export function createServer() {
     res.send(customerPage);
   });
   app.use('/api/admin', limits.admin, adminRouter);
+  // floq's own dashboard (apps/admin). The page holds no data; everything it
+  // shows comes from /api/dashboard, which needs a Google sign-in.
+  app.get(['/admin', '/admin/'], limits.dashboard, (req, res) => {
+    if (!dashboardPage) {
+      res.status(404).send('Not found');
+      return;
+    }
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    // Nobody may frame it: a hidden Approve button could be clicked by trick.
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
+    // Google sign-in needs to see which site is asking.
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.send(dashboardPage);
+  });
+  app.post('/api/dashboard/session', limits.dashboardSignIn);
+  app.use('/api/dashboard', limits.dashboard, dashboardRouter);
   app.use('/api/signup', limits.signup, signupRouter);
   // Invite lookup + accept is public: the invitee has no session yet, and the
   // accept is gated by an OTP on the invited number.
