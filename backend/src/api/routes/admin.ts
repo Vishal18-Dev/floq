@@ -5,6 +5,7 @@ import { hashPin } from '../../services/authService';
 import { seedStoreContents } from '../../services/storeSeed';
 import { config } from '../../config';
 import crypto from 'crypto';
+import { uniqueSlug } from '../../services/storeProfile';
 
 const router = Router();
 
@@ -22,16 +23,6 @@ export function adminAuthMiddleware(req: Request, res: Response, next: NextFunct
 }
 
 router.use(adminAuthMiddleware);
-
-function slugify(input: string, fallback: string): string {
-  return (
-    input
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '') || fallback
-  );
-}
 
 // POST /api/admin/onboard-merchant — white-glove onboarding for pilot merchants.
 // Creates merchant + store (mode, language) + settings (UPI) + owner user with
@@ -51,7 +42,7 @@ router.post('/onboard-merchant', async (req: Request, res: Response, next: NextF
     }
 
     const now = new Date().toISOString();
-    const slug = slugify(input.storeName, `store-${cleanPhone}`);
+    const slug = await uniqueSlug(input.storeName, `store-${cleanPhone}`);
 
     const existingUser = await queryOne(
       'SELECT id, merchant_id FROM users WHERE phone = $1 OR phone = $2 OR phone LIKE $3',

@@ -4,12 +4,9 @@ import { SelfSignupSchema } from '@floq/validation';
 import { transaction, queryOne } from '../../db';
 import { hashPin, authService } from '../../services/authService';
 import { verifyFirebaseIdToken } from '../../services/firebaseAuth';
+import { uniqueSlug } from '../../services/storeProfile';
 
 const router = Router();
-
-function slugify(input: string, fallback: string): string {
-  return input.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || fallback;
-}
 
 // POST /api/signup — self-serve merchant signup after a Firebase phone-OTP
 // verification. The phone is taken from the verified token (never the body).
@@ -48,7 +45,7 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
 
     const ownerName = input.ownerName || input.storeName;
     const now = new Date().toISOString();
-    const slug = slugify(input.storeName, `store-${cleanPhone}`);
+    const slug = await uniqueSlug(input.storeName, `store-${cleanPhone}`);
     const merchantId = `merchant_${slug.replace(/-/g, '_')}_${cleanPhone.slice(-4)}`;
     const storeId = `store_${slug.replace(/-/g, '_')}_${cleanPhone.slice(-4)}`;
     const userId = `user_${cleanPhone}`;

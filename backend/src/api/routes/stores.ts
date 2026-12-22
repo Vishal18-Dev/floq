@@ -1,9 +1,10 @@
 import { Router, Response } from 'express';
 import { AuthenticatedRequest, requireRole } from '../middleware/auth';
 import { query, queryOne, transaction } from '../../db';
-import { UpdateStoreSettingsSchema, StoreSeedSchema } from '@floq/validation';
+import { UpdateStoreSettingsSchema, UpdateStoreProfileSchema, StoreSeedSchema } from '@floq/validation';
 import { STORE_TEMPLATES } from '@floq/constants';
 import { seedStoreContents, SeedResult } from '../../services/storeSeed';
+import { updateStoreProfile } from '../../services/storeProfile';
 import crypto from 'crypto';
 
 const router = Router();
@@ -37,6 +38,28 @@ function mapSettings(s: any) {
   };
 }
 
+/** Shape a stores row for the client. */
+function mapStore(store: any) {
+  return {
+    id: store.id,
+    merchantId: store.merchant_id,
+    name: store.name,
+    nameLocal: store.name_local || undefined,
+    slug: store.slug,
+    storeType: store.store_type,
+    mode: store.mode || 'FOOD',
+    address: store.address,
+    city: store.city || undefined,
+    imageUrl: store.image_url || undefined,
+    phone: store.phone,
+    openingTime: store.opening_time,
+    closingTime: store.closing_time,
+    gstin: store.gstin || undefined,
+    timezone: store.timezone,
+    status: store.status,
+  };
+}
+
 function safeJson(v: any) {
   if (typeof v !== 'string') return v || undefined;
   try { return JSON.parse(v); } catch { return undefined; }
@@ -56,28 +79,23 @@ router.get('/current', async (req: AuthenticatedRequest, res: Response, next) =>
     const devices = await query('SELECT * FROM devices WHERE store_id = $1', [req.storeId]);
 
     res.json({
-      store: {
-        id: store.id,
-        merchantId: store.merchant_id,
-        name: store.name,
-        nameLocal: store.name_local || undefined,
-        slug: store.slug,
-        storeType: store.store_type,
-        mode: store.mode || 'FOOD',
-        address: store.address,
-        city: store.city || undefined,
-        imageUrl: store.image_url || undefined,
-        phone: store.phone,
-        openingTime: store.opening_time,
-        closingTime: store.closing_time,
-        gstin: store.gstin || undefined,
-        timezone: store.timezone,
-        status: store.status,
-      },
+      store: mapStore(store),
       settings: settings ? mapSettings(settings) : null,
       staff,
       devices,
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PATCH /api/stores/current - the owner edits the shop's own details
+router.patch('/current', requireRole('OWNER'), async (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    await updateStoreProfile(req.storeId!, UpdateStoreProfileSchema.parse(req.body));
+    const store = await queryOne('SELECT * FROM stores WHERE id = $1', [req.storeId]);
+    const settings = await queryOne('SELECT * FROM store_settings WHERE store_id = $1', [req.storeId]);
+    res.json({ store: mapStore(store), settings: settings ? mapSettings(settings) : null });
   } catch (err) {
     next(err);
   }
@@ -125,9 +143,9 @@ router.patch('/settings', requireRole('OWNER', 'MANAGER'), async (req: Authentic
       fields.push(`auto_accept_qr_orders = $${idx++}`);
       values.push(data.autoAcceptQrOrders);
     }
-    if (data.upiId) {
+    if (data.upiId !== undefined) {
       fields.push(`upi_id = $${idx++}`);
-      values.push(data.upiId);
+      values.push(data.upiId || null); // '' removes it
     }
     if (data.upiName) {
       fields.push(`upi_name = $${idx++}`);

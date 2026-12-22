@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { businessDate as istBusinessDate } from '@floq/utils';
 import { config } from '../config';
 import { query, queryOne, transaction } from '../db';
+import { parseSnapshot } from './storeProfile';
 
 /* ---------- Share links ----------
  * A bill link carries what it points at (b = bill, e = estimate, s = statement)
@@ -162,19 +163,22 @@ interface Shop {
   layout: { paper: 'phone' | '80' | '58'; lang: 'en' | 'hi' | 'both'; showLogo: boolean; showQr: boolean; floqLine: boolean; thanks: string };
 }
 
-export async function loadShop(storeId: string): Promise<Shop | null> {
+/** `snapshot` holds the details an older bill was issued with. How to pay and the
+ *  layout stay current, so an unpaid bill never points at an old UPI ID. */
+export async function loadShop(storeId: string, snapshot?: string | null): Promise<Shop | null> {
   const st = await queryOne('SELECT * FROM stores WHERE id = $1', [storeId]);
   if (!st) return null;
+  const d = parseSnapshot(snapshot) || { name: st.name, nameLocal: st.name_local, address: st.address, city: st.city, phone: st.phone };
   const s = await queryOne('SELECT upi_id, upi_name, service_prefs_json FROM store_settings WHERE store_id = $1', [storeId]);
   const sub = await queryOne('SELECT plan FROM subscriptions WHERE store_id = $1', [storeId]);
   let prefs: any = {};
   try { prefs = JSON.parse(s?.service_prefs_json || '{}') || {}; } catch {}
   const b = prefs.bill || {};
   return {
-    name: st.name,
-    nameLocal: st.name_local || undefined,
-    address: [st.address, st.city].filter(Boolean).join(', ') || undefined,
-    phone: st.phone || undefined,
+    name: d.name,
+    nameLocal: d.nameLocal || undefined,
+    address: [d.address, d.city].filter(Boolean).join(', ') || undefined,
+    phone: d.phone || undefined,
     logoUrl: st.image_url || undefined,
     upiId: s?.upi_id || undefined,
     upiName: s?.upi_name || st.name,
@@ -252,7 +256,7 @@ function linesTable(lines: Line[], total: number, L: (k: LabelKey) => string) {
 export async function renderBill(orderId: string): Promise<string | null> {
   const o = await queryOne('SELECT * FROM orders WHERE id = $1', [orderId]);
   if (!o || !o.invoice_number) return null;
-  const shop = await loadShop(o.store_id);
+  const shop = await loadShop(o.store_id, o.shop_snapshot_json);
   if (!shop) return null;
   const L = labeler(shop.layout.lang);
   const items = await query('SELECT * FROM order_items WHERE order_id = $1', [orderId]);
@@ -279,7 +283,7 @@ ${linesTable(lines, total, L)}${discount}<p>${status}</p>${await payBlock(shop, 
 export async function renderEstimate(id: string): Promise<string | null> {
   const e = await queryOne('SELECT * FROM estimates WHERE id = $1', [id]);
   if (!e) return null;
-  const shop = await loadShop(e.store_id);
+  const shop = await loadShop(e.store_id, e.shop_snapshot_json);
   if (!shop) return null;
   const L = labeler(shop.layout.lang);
   let lines: Line[] = [];

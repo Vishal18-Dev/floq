@@ -1,9 +1,9 @@
 import { Router, Response } from 'express';
 import { authService } from '../../services/authService';
 import { verifyFirebaseIdToken } from '../../services/firebaseAuth';
-import { PinLoginSchema } from '@floq/validation';
+import { PinLoginSchema, UpdateMeSchema } from '@floq/validation';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth';
-import { queryOne } from '../../db';
+import { execute, queryOne } from '../../db';
 import { deleteAccount } from '../../services/accountService';
 import { sendCode, verifyCode, OtpError } from '../../services/smsOtp';
 
@@ -117,6 +117,21 @@ router.get('/me', authMiddleware, async (req: AuthenticatedRequest, res: Respons
       storeIds,
       role: user.role,
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PATCH /api/auth/me (Authenticated) — change your own name.
+router.patch('/me', authMiddleware, async (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    const { name } = UpdateMeSchema.parse(req.body);
+    const now = new Date().toISOString();
+    await execute('UPDATE users SET name = $1, updated_at = $2 WHERE id = $3', [name, now, req.userId]);
+    if (req.userRole === 'OWNER') {
+      await execute('UPDATE merchants SET name = $1, updated_at = $2 WHERE id = $3', [name, now, req.merchantId]);
+    }
+    res.json({ name });
   } catch (err) {
     next(err);
   }

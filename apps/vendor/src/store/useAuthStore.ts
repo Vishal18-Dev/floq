@@ -28,6 +28,11 @@ interface AuthState {
   completeOnboarding: (session: UserSession) => Promise<void>;
   /** Check the quick-unlock PIN. triesLeft hits 0 after MAX_UNLOCK_TRIES misses. */
   unlock: (pin: string) => Promise<{ ok: boolean; triesLeft: number }>;
+  /** Same check and shared try limit as unlock, without opening the lock. */
+  checkPin: (pin: string) => Promise<{ ok: boolean; triesLeft: number }>;
+  /** Change the PIN here and for phone + PIN login. Throws if the server can't be reached. */
+  changePin: (pin: string) => Promise<void>;
+  updateMyName: (name: string) => Promise<void>;
   unlockBiometric: () => void;
   setUnlockPin: (pin: string, bioOn?: boolean) => Promise<void>;
   logout: () => Promise<void>;
@@ -81,17 +86,37 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  unlock: async (pin: string) => {
+  checkPin: async (pin: string) => {
     const tries = await authStorage.getUnlockTries();
     if (tries >= MAX_UNLOCK_TRIES) return { ok: false, triesLeft: 0 };
     const stored = await authStorage.getUnlockPin();
     if (stored && pin === stored) {
       await authStorage.setUnlockTries(0);
-      set({ isLocked: false });
       return { ok: true, triesLeft: MAX_UNLOCK_TRIES };
     }
     await authStorage.setUnlockTries(tries + 1);
     return { ok: false, triesLeft: MAX_UNLOCK_TRIES - tries - 1 };
+  },
+
+  unlock: async (pin: string) => {
+    const res = await get().checkPin(pin);
+    if (res.ok) set({ isLocked: false });
+    return res;
+  },
+
+  changePin: async (pin: string) => {
+    // Server first: if it fails, the old PIN keeps working everywhere.
+    await api.setPin(pin);
+    await authStorage.setUnlockPin(pin);
+  },
+
+  updateMyName: async (name: string) => {
+    const res = await api.updateMe(name);
+    const session = get().session;
+    if (!session) return;
+    const next = { ...session, name: res.name };
+    set({ session: next });
+    await authStorage.saveSession(next);
   },
 
   unlockBiometric: () => {
