@@ -285,7 +285,7 @@ export function BillLayoutScreen({ onBack }: { onBack: () => void }) {
             <View style={width ? { alignItems: 'center' } : { flex: 1 }}>
               <Text style={st.pvName}>{store?.name || 'Your shop'}</Text>
               {l.lang !== 'en' && store?.nameLocal ? <Text style={st.pvSmall}>{store.nameLocal}</Text> : null}
-              <Text style={st.pvSmall}>{[store?.address || store?.city, store?.phone].filter(Boolean).join(' · ')}</Text>
+              <Text style={st.pvSmall}>{[store?.address, store?.city, store?.phone].filter(Boolean).join(' · ')}</Text>
             </View>
           </View>
           <Text style={st.pvSmall}>{label('Bill', 'बिल')} 1001 · {dateLabel(new Date().toISOString())}</Text>
@@ -357,7 +357,7 @@ function Toggle({ title, sub, on, onPress, disabled }: { title: string; sub: str
 }
 
 /* ---------- 6k Get ready to send bills ---------- */
-export function BillSetupScreen({ onBack, onLayout, onBills }: { onBack: () => void; onLayout: () => void; onBills: () => void }) {
+export function BillSetupScreen({ onBack, onLayout, onBills, onProfile }: { onBack: () => void; onLayout: () => void; onBills: () => void; onProfile: () => void }) {
   const store = useStoreStore((x) => x.store);
   const settings = useStoreStore((x) => x.settings);
   const updateSettings = useStoreStore((x) => x.updateSettings);
@@ -390,7 +390,7 @@ export function BillSetupScreen({ onBack, onLayout, onBills }: { onBack: () => v
 
   const layoutSaved = !!settings?.servicePrefs?.bill?.saved;
   const steps = [
-    { done: !!store?.name, title: 'Shop name, address and phone', sub: [store?.name, store?.address || store?.city, store?.phone].filter(Boolean).join(' · ') || 'From sign-up' },
+    { done: !!store?.address, title: 'Shop name, address and phone', sub: store?.address ? [store.name, store.address, store.city, store.phone].filter(Boolean).join(' · ') : 'Add your address so it prints on bills', onPress: onProfile },
     { done: true, title: 'Logo', sub: store?.imageUrl ? 'Using your shop photo' : `Using your initial "${(store?.name || 'f').trim().charAt(0).toUpperCase()}"` },
     { done: !!settings?.upiId, title: 'UPI ID for the pay QR', sub: settings?.upiId || 'So customers can pay a due bill by scanning', upi: true },
     { done: layoutSaved, title: 'Bill layout and paper size', sub: 'Pick phone / A4 or a 58 / 80 mm roll', onPress: onLayout },

@@ -12,6 +12,7 @@ import { DayScreenRetail } from './components/retail/DayScreenRetail';
 import { LiveQueueScreen, isWaitingQr } from './components/queue/LiveQueueScreen';
 import { DayScreen } from './components/day/DayScreen';
 import { SettingsScreen } from './components/settings/SettingsScreen';
+import { ProfileScreen } from './components/settings/ProfileScreen';
 import { SubscribeScreen, SubscriptionInactive } from './components/subscription/SubscribeScreen';
 import { IS_PLAY_BUILD } from './services/storeBuild';
 import { ItemsManager } from './components/business/ItemsManager';
@@ -68,6 +69,7 @@ export default function App() {
   const [showSubscribe, setShowSubscribe] = useState(false);
   // Bills screens open over the current tab; an estimate can be turned into a bill on Sell.
   const [billsView, setBillsView] = useState<null | 'bills' | 'setup' | 'layout'>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [estimateToBill, setEstimateToBill] = useState<{ id: string; cart: Record<string, number> } | null>(null);
 
   const mode = store?.mode || 'FOOD';
@@ -530,6 +532,7 @@ export default function App() {
               onLogout={logout}
               onBack={() => setActiveTab('SELL')}
               onBills={(v) => setBillsView(v)}
+              onProfile={() => setProfileOpen(true)}
             />
           )}
           </>
@@ -541,9 +544,10 @@ export default function App() {
             />
           ) : null}
           {billsView === 'setup' ? (
-            <BillSetupScreen onBack={() => setBillsView(null)} onLayout={() => setBillsView('layout')} onBills={() => setBillsView('bills')} />
+            <BillSetupScreen onBack={() => setBillsView(null)} onLayout={() => setBillsView('layout')} onBills={() => setBillsView('bills')} onProfile={() => setProfileOpen(true)} />
           ) : null}
           {billsView === 'layout' ? <BillLayoutScreen onBack={() => setBillsView('setup')} /> : null}
+          {profileOpen ? <ProfileScreen onBack={() => setProfileOpen(false)} /> : null}
         </View>
 
         {activeTab !== 'SETTINGS' && (

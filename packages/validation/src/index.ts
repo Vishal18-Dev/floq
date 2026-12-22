@@ -226,6 +226,25 @@ export const UpdateStoreSettingsSchema = z.object({
   kitchenClearMinutes: z.number().int().min(2).max(60).optional(),
 });
 
+/** 15-character GST number, like 29ABCDE1234F1Z5. */
+export const GSTIN_RE = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+
+// "Your shop" in Settings. An empty string clears a field; the name can't be empty.
+export const UpdateStoreProfileSchema = z.object({
+  name: str().trim().min(1, 'Enter your shop name').max(80).optional(),
+  nameLocal: str().trim().max(80).optional(),
+  address: str().trim().max(200).optional(),
+  city: str().trim().max(60).optional(),
+  phone: str().trim().regex(/^(\d{10,11})?$/, 'Enter a 10-digit mobile number, or a landline with its area code').optional(),
+  gstin: str().trim()
+    .refine((v) => !v || GSTIN_RE.test(v), 'A GSTIN has 15 characters, like 29ABCDE1234F1Z5')
+    .optional(),
+});
+export type UpdateStoreProfileInput = z.output<typeof UpdateStoreProfileSchema>;
+
+// "You" in Settings.
+export const UpdateMeSchema = z.object({ name: str().trim().min(1, 'Enter your name').max(60) });
+
 export type UpdateStoreSettingsInput = z.input<typeof UpdateStoreSettingsSchema>;
 
 // Auth Schemas — phone + fixed PIN (no SMS OTP)

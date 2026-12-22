@@ -40,7 +40,7 @@ function subDetail(s: SubscriptionStatus): string {
   return 'Subscribe to keep making sales';
 }
 
-export function SettingsScreen({ onManageItems, onManageSubscription, onLogout, onBack, onBills }: { onManageItems: () => void; onManageSubscription: () => void; onLogout: () => void; onBack: () => void; onBills: (view: 'bills' | 'setup' | 'layout') => void }) {
+export function SettingsScreen({ onManageItems, onManageSubscription, onLogout, onBack, onBills, onProfile }: { onManageItems: () => void; onManageSubscription: () => void; onLogout: () => void; onBack: () => void; onBills: (view: 'bills' | 'setup' | 'layout') => void; onProfile: () => void }) {
   const store = useStoreStore((s) => s.store);
   const settings = useStoreStore((s) => s.settings);
   const subscription = useStoreStore((s) => s.subscription);
@@ -92,15 +92,17 @@ export function SettingsScreen({ onManageItems, onManageSubscription, onLogout, 
       {toast ? <Text accessibilityLiveRegion="polite" style={styles.toast}>{toast}</Text> : null}
 
       <ScrollView contentContainerStyle={styles.body}>
-        {/* Store profile */}
-        <View style={[styles.card, styles.profile]}>
+        {/* Shop and owner profile */}
+        <TouchableOpacity style={[styles.card, styles.profile]} onPress={onProfile} accessibilityRole="button" accessibilityLabel="Shop and profile">
           <View style={styles.initial}><Text style={styles.initialText}>{(store?.name || 'f').trim().charAt(0).toUpperCase()}</Text></View>
           <View style={{ flex: 1 }}>
             <Text style={styles.profileName} numberOfLines={1}>{store?.name || 'Your store'}</Text>
-            {store?.phone ? <Text style={styles.sub}>Owner · {store.phone}</Text> : null}
+            {store?.phone ? <Text style={styles.sub}>{store.phone}</Text> : null}
             <Text style={styles.sub}>{retail ? 'Shop' : 'Food counter'}{store?.city ? ` · ${store.city}` : ''}</Text>
+            <Text style={styles.link}>Shop details, your name and PIN</Text>
           </View>
-        </View>
+          <Text style={styles.chev}>›</Text>
+        </TouchableOpacity>
 
         {/* Store */}
         <Section label="STORE">

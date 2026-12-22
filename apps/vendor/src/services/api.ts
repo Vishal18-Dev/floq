@@ -15,6 +15,9 @@ import {
 import Constants from 'expo-constants';
 import { CreateOrderInput } from '@floq/validation';
 
+/** The shop details an owner can edit in Settings. */
+export type StoreProfile = Partial<Pick<Store, 'name' | 'nameLocal' | 'address' | 'city' | 'phone' | 'gstin'>>;
+
 export interface SignupPayload {
   idToken: string;
   storeName: string;
@@ -324,6 +327,11 @@ class NativeApiClient {
     return this.request('/auth/set-pin', { method: 'POST', body: JSON.stringify({ pin }) });
   }
 
+  /** Change your own name. */
+  public async updateMe(name: string): Promise<{ name: string }> {
+    return this.request('/auth/me', { method: 'PATCH', body: JSON.stringify({ name }) });
+  }
+
   /** Permanently delete this login (OWNER: the whole shop and team). */
   public async deleteAccount(): Promise<{ success: boolean; scope: 'MERCHANT' | 'USER' }> {
     return this.request('/auth/me', { method: 'DELETE', body: JSON.stringify({ confirm: 'DELETE' }) });
@@ -386,6 +394,11 @@ class NativeApiClient {
     // Long timeout: this decides the whole UI (mode, name), and the first open
     // of the day can hit a free-tier cold start. The cached copy covers the wait.
     return this.request('/stores/current', { timeoutMs: 55000 });
+  }
+
+  /** Owner only. An empty string clears a field. */
+  public async updateStoreProfile(profile: StoreProfile): Promise<{ store: Store; settings: StoreSettings | null }> {
+    return this.request('/stores/current', { method: 'PATCH', body: JSON.stringify(profile) });
   }
 
   public async updateStoreSettings(settings: Partial<StoreSettings>): Promise<{ settings: StoreSettings }> {

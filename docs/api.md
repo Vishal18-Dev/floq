@@ -15,6 +15,8 @@ The backend validates that the merchant owns the requested store on every reques
 ### Store & Settings
 - `GET /api/stores/current` — Returns store profile, active staff, connected devices, and store settings.
 - `PATCH /api/stores/settings` — Updates settings (`voiceEnabled`, `voiceLanguage`, `typicalPrepTimeMinutes`, `upiId`).
+- `PATCH /api/stores/current` — Owner edits the shop's name, local name, address, city, bill phone and GSTIN. Issued bills keep the old details; the slug never changes.
+- `PATCH /api/auth/me` — Changes your own name.
 - `POST /api/stores/apply-template` — Applies a preset merchant template.
 
 ### Product Catalog

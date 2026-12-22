@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { Store, StoreSettings } from '@floq/types';
-import { api, SubscriptionStatus } from '../services/api';
+import { api, StoreProfile, SubscriptionStatus } from '../services/api';
 import { NativeStorageService } from '../services/storage';
 
 interface StoreState {
@@ -12,6 +12,8 @@ interface StoreState {
   loadStore: () => Promise<void>;
   loadSubscription: () => Promise<void>;
   updateSettings: (updates: Partial<StoreSettings>) => Promise<void>;
+  /** Owner only: change the shop's name, address, phone or GSTIN. */
+  updateProfile: (profile: StoreProfile) => Promise<Store>;
 }
 
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -55,6 +57,13 @@ export const useStoreStore = create<StoreState>((set, get) => ({
       // Non-fatal: if status can't load, don't lock the merchant out — the
       // backend still enforces the paywall on the sale itself.
     }
+  },
+
+  updateProfile: async (profile: StoreProfile) => {
+    const { store, settings } = await api.updateStoreProfile(profile);
+    set({ store, settings });
+    NativeStorageService.saveStore({ store, settings }).catch(() => {});
+    return store;
   },
 
   updateSettings: async (updates: Partial<StoreSettings>) => {
