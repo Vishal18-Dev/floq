@@ -3,7 +3,7 @@ import request from 'supertest';
 import { createServer } from '../src/server';
 import { seedDatabase } from '../src/db/seed';
 import { query, queryOne } from '../src/db';
-import { getTestAuthHeader, getTeamAuthHeader } from './helpers';
+import { getTestAuthHeader } from './helpers';
 import { authService } from '../src/services/authService';
 
 // Regression tests for the C1–C7 findings in docs/security-audit-2026-11-21.md.
@@ -51,8 +51,8 @@ describe('Security: critical audit findings stay fixed', () => {
   });
 
   it('C4: staff cannot change UPI, prices or the team; managers cannot change UPI', async () => {
-    const staff = await getTeamAuthHeader(M1, S1, 'STAFF');
-    const manager = await getTeamAuthHeader(M1, S1, 'MANAGER');
+    const staff = getTestAuthHeader(M1, S1, 'STAFF');
+    const manager = getTestAuthHeader(M1, S1, 'MANAGER');
     expect((await request(app).patch('/api/stores/settings').set(staff).send({ upiId: 'x@upi' })).status).toBe(403);
     expect((await request(app).patch('/api/stores/settings').set(manager).send({ upiId: 'x@upi' })).status).toBe(403);
     expect((await request(app).patch('/api/stores/settings').set(manager).send({ voiceEnabled: false })).status).toBe(200);

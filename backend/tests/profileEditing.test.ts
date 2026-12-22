@@ -8,7 +8,7 @@ vi.mock('../src/services/firebaseAuth', () => ({
 import { createServer } from '../src/server';
 import { seedDatabase } from '../src/db/seed';
 import { queryOne } from '../src/db';
-import { getTestAuthHeader, getTeamAuthHeader } from './helpers';
+import { getTestAuthHeader } from './helpers';
 
 // Nila Naturals, the seeded RETAIL store.
 const headers = getTestAuthHeader('merchant_nila_03', 'store_nila_03');
@@ -78,7 +78,7 @@ describe('Editing the shop and owner profile', () => {
     expect((await patch({ gstin: '29ABCDE1234F1Z5' })).body.store.gstin).toBe('29ABCDE1234F1Z5');
     expect((await patch({ gstin: '' })).body.store.gstin).toBeUndefined();
 
-    const staff = await getTeamAuthHeader('merchant_nila_03', 'store_nila_03', 'STAFF');
+    const staff = getTestAuthHeader('merchant_nila_03', 'store_nila_03', 'STAFF');
     expect((await patch({ name: 'Hacked' }, staff)).status).toBe(403);
   });
 
