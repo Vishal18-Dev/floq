@@ -238,18 +238,32 @@ function draw() {
       <div class="acts">${contact(s.name, s.phone)}</div>${c.paymentId ? `<div class="ask">${buttons(c.paymentId, s.name, c.amount, true)}</div>` : ''}</article>`;
   }).join('') || '<p class="empty">Nobody needs a call.</p>';
   drawShops();
-  $('when').textContent = 'Updated ' + time(new Date().toISOString());
+  $('when').textContent = 'Updated ' + time(loadedAt);
 }
 
+// One missed refresh is normal (the laptop just woke, the server restarted), so
+// it retries quietly and warns only on the second miss, until one gets through.
+let missed = 0;
+let retry;
+let loadedAt = '';
 async function load() {
   try {
     data = await api('');
+    if (missed > 1) say('');
+    missed = 0;
+    loadedAt = new Date().toISOString();
     $('signin').hidden = true;
     $('dash').hidden = false;
     draw();
   } catch (e) {
     if (e.status === 401) return showSignIn();
-    if (data) return say(e.message, true);
+    if (data) {
+      missed++;
+      if (missed > 1) say(`Can't reach floq right now. Showing what loaded at ${time(loadedAt)}. Trying again.`, true);
+      clearTimeout(retry);
+      retry = setTimeout(refresh, missed > 1 ? 15000 : 4000);
+      return;
+    }
     $('signmsg').textContent = e.message;
     $('signin').hidden = false;
   }
@@ -301,7 +315,7 @@ document.addEventListener('click', async (ev) => {
   const b = ev.target.closest('[data-do]');
   if (!b || busy) return;
   const act = b.dataset.do;
-  if (act === 'approve' || act === 'reject') { ask = { id: b.dataset.id, action: act }; return draw(); }
+  if (act === 'approve' || act === 'reject') { say(''); ask = { id: b.dataset.id, action: act }; return draw(); }
   if (act === 'no') { ask = null; return draw(); }
   const { id, action } = ask;
   busy = true;
