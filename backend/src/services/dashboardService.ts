@@ -15,10 +15,11 @@ export interface DashboardShop {
   name: string;
   city: string | null;
   phone: string | null;
+  isTest: boolean;
   joinedAt: string | null;
   status: 'trial' | 'active' | 'expired' | 'new'; // new = has never opened floq
   plan: string | null;
-  paid: boolean; // active on money we received, not a free beta pass
+  paid: boolean; // inside a period we received money for, not on free days or a beta pass
   endsAt: string | null;
   daysLeft: number;
   lastOpenedAt: string | null;
@@ -35,9 +36,9 @@ export async function getDashboard() {
   const monthStart = businessDayRange(`${today.slice(0, 7)}-01`).start;
 
   const [stores, subs, payments, users, bills] = await Promise.all([
-    query('SELECT id, merchant_id, name, city, phone, created_at FROM stores ORDER BY created_at DESC'),
+    query('SELECT id, merchant_id, name, city, phone, created_at, is_test FROM stores ORDER BY created_at DESC'),
     query('SELECT * FROM subscriptions'),
-    query('SELECT id, store_id, plan, amount, upi_reference, status, submitted_at, verified_at FROM subscription_payments ORDER BY submitted_at ASC'),
+    query('SELECT id, store_id, plan, amount, upi_reference, status, submitted_at, verified_at, period_end FROM subscription_payments ORDER BY submitted_at ASC'),
     query('SELECT merchant_id, phone, role, last_active_at FROM users'),
     // ponytail: counts every bill on each load; keep a running total per shop once this gets slow.
     query(
@@ -61,10 +62,11 @@ export async function getDashboard() {
       name: s.name,
       city: s.city || null,
       phone: s.phone || people.find((u) => u.role === 'OWNER')?.phone || null,
+      isTest: Boolean(s.is_test),
       joinedAt: s.created_at || null,
       status: eff ? eff.status : 'new',
       plan: sub?.plan || null,
-      paid: eff?.status === 'active' && payments.some((p) => p.store_id === s.id && p.status === 'verified'),
+      paid: payments.some((p) => p.store_id === s.id && p.status === 'verified' && Date.parse(p.period_end) > Date.now()),
       endsAt: eff?.end || null,
       daysLeft: eff?.end ? Math.max(0, Math.ceil((Date.parse(eff.end) - Date.now()) / DAY)) : 0,
       lastOpenedAt: opened[opened.length - 1] || null,
@@ -72,6 +74,8 @@ export async function getDashboard() {
       billsThisWeek: Number(bill?.week || 0),
     };
   });
+  const real = shops.filter((s) => !s.isTest);
+  const testIds = new Set(shops.filter((s) => s.isTest).map((s) => s.id));
   const shopOf = new Map(shops.map((s) => [s.id, s]));
 
   const waiting = payments.filter((p) => p.status === 'pending');
@@ -90,7 +94,7 @@ export async function getDashboard() {
 
   // One line per shop, for the most pressing reason.
   const calls: { shopId: string; reason: CallReason; days: number; paymentId?: string; amount?: number }[] = [];
-  for (const s of shops) {
+  for (const s of real) {
     const mine = payments.filter((p) => p.store_id === s.id);
     const latest = mine[mine.length - 1];
     if (latest?.status === 'rejected' && daysSince(latest.submitted_at) < FOLLOW_UP_DAYS) {
@@ -115,12 +119,12 @@ export async function getDashboard() {
 
   return {
     numbers: {
-      activeShops: shops.filter((s) => s.billsThisWeek > 0).length,
-      totalShops: shops.length,
-      newThisWeek: shops.filter((s) => s.joinedAt && s.joinedAt >= businessDayRange(weekStart).start).length,
-      payingShops: shops.filter((s) => s.paid).length,
+      activeShops: real.filter((s) => s.billsThisWeek > 0).length,
+      totalShops: real.length,
+      newThisWeek: real.filter((s) => s.joinedAt && s.joinedAt >= businessDayRange(weekStart).start).length,
+      payingShops: real.filter((s) => s.paid).length,
       collectedThisMonth: payments
-        .filter((p) => p.status === 'verified' && p.verified_at >= monthStart)
+        .filter((p) => p.status === 'verified' && !testIds.has(p.store_id) && p.verified_at >= monthStart)
         .reduce((sum, p) => sum + Number(p.amount), 0),
     },
     pending,

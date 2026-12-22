@@ -4,7 +4,15 @@ floq's own page for running the business: subscription payments to approve, shop
 need a call, the shop list and a few numbers. One static file, `index.html`, served by the
 backend at `/admin`. Data comes from `/api/dashboard`. It works on a laptop (sortable table) and a phone (cards).
 
-It shows shops only. It never shows a shop's customers, their dues or its sales amounts.
+It has three pages:
+
+- **Today:** subscription payments to approve and shops that need a call.
+- **Shops:** add, edit and delete shops; add, edit, block and remove the people who log in; give free days.
+- **Metrics:** floq's own revenue and usage, with a CSV download.
+
+It never shows a shop's customers or their dues, and sales appear only as a total across all shops.
+Shops marked **Test shop** are left out of the call list and every number. A deleted shop that had made a
+bill or paid leaves its dates and totals behind (`deleted_shops`, no name or phone), so past revenue stays right.
 
 ## Turning on sign-in
 

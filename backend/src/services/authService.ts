@@ -36,6 +36,12 @@ function normalizePhone(raw: string): string {
   return raw.replace(/\D/g, '').slice(-10);
 }
 
+/** Id for a new login. A number that was moved off an older login leaves that id taken. */
+export async function newUserId(phone: string): Promise<string> {
+  const id = `user_${phone}`;
+  return (await queryOne('SELECT id FROM users WHERE id = $1', [id])) ? `${id}_${crypto.randomBytes(3).toString('hex')}` : id;
+}
+
 export class AuthService {
   /** Set or reset a user's PIN (used by the admin onboarding flow). */
   public async setUserPin(userId: string, pin: string): Promise<void> {
