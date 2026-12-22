@@ -11,6 +11,7 @@ import { StockScreen } from './components/retail/StockScreen';
 import { DayScreenRetail } from './components/retail/DayScreenRetail';
 import { LiveQueueScreen, isWaitingQr } from './components/queue/LiveQueueScreen';
 import { DayScreen } from './components/day/DayScreen';
+import { DayTab } from './components/day/DayTab';
 import { SettingsScreen } from './components/settings/SettingsScreen';
 import { ProfileScreen } from './components/settings/ProfileScreen';
 import { SubscribeScreen, SubscriptionInactive } from './components/subscription/SubscribeScreen';
@@ -524,15 +525,17 @@ export default function App() {
             <StockScreen products={products} categories={categories} onReload={loadCatalog} />
           )}
           {activeTab === 'DAY' && (
-            mode === 'RETAIL' ? (
-              <DayScreenRetail
-                summary={dailySummary}
-                products={products}
-                customers={customers}
-              />
-            ) : (
-              <DayScreen dailySummary={dailySummary} products={products} onManageItems={() => setItemsOpen(true)} />
-            )
+            <DayTab food={mode !== 'RETAIL'}>
+              {mode === 'RETAIL' ? (
+                <DayScreenRetail
+                  summary={dailySummary}
+                  products={products}
+                  customers={customers}
+                />
+              ) : (
+                <DayScreen dailySummary={dailySummary} products={products} onManageItems={() => setItemsOpen(true)} />
+              )}
+            </DayTab>
           )}
           {activeTab === 'SETTINGS' && (
             <SettingsScreen

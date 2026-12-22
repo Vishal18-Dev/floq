@@ -8,10 +8,9 @@ import { INR } from '../../services/retail';
 import { useCatalogStore } from '../../store/useCatalogStore';
 import { useStoreStore } from '../../store/useStoreStore';
 import { CashChip, CloseDayFlow, DayView } from './CloseDayFlow';
-import { HistoryModal } from './HistoryModal';
 import { clock } from './dayText';
 
-/** Shared by the food and retail Day screens: the closed state, the wrap-up and past days. */
+/** Shared by the food and retail Day screens: the closed state and the wrap-up. */
 export function useDayClose(summary: DailySalesSummary | null, restock: string[]) {
   const { bi, localFont } = useT();
   const status = useCatalogStore((x) => x.dayStatus);
@@ -19,7 +18,6 @@ export function useDayClose(summary: DailySalesSummary | null, restock: string[]
   const loadDayStatus = useCatalogStore((x) => x.loadDayStatus);
   const loadStore = useStoreStore((x) => x.loadStore);
   const [view, setView] = useState<DayView | null>(null);
-  const [history, setHistory] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const open = async (v: DayView) => {
@@ -65,16 +63,10 @@ export function useDayClose(summary: DailySalesSummary | null, restock: string[]
   ) : null;
 
   const rows = (
-    <>
-      <TouchableOpacity style={s.row} onPress={() => open('cashout')} accessibilityRole="button">
-        <Text style={s.rowText}>Cash taken out today</Text>
-        <Text style={s.rowText}>{status?.cash.takenOut ? `${INR(status.cash.takenOut)}  ` : ''}<Text style={s.chev}>›</Text></Text>
-      </TouchableOpacity>
-      <TouchableOpacity style={[s.row, s.rule]} onPress={() => setHistory(true)} accessibilityRole="button">
-        <Text style={s.rowText}>{bi('viewHistory').primary}</Text>
-        <Text style={s.chev}>›</Text>
-      </TouchableOpacity>
-    </>
+    <TouchableOpacity style={s.row} onPress={() => open('cashout')} accessibilityRole="button">
+      <Text style={s.rowText}>Cash taken out today</Text>
+      <Text style={s.rowText}>{status?.cash.takenOut ? `${INR(status.cash.takenOut)}  ` : ''}<Text style={s.chev}>›</Text></Text>
+    </TouchableOpacity>
   );
 
   const footer = c ? (
@@ -94,7 +86,6 @@ export function useDayClose(summary: DailySalesSummary | null, restock: string[]
   const modals = (
     <>
       {view && status ? <CloseDayFlow view={view} status={status} summary={summary} restock={restock} onClose={() => setView(null)} /> : null}
-      <HistoryModal visible={history} onClose={() => setHistory(false)} />
     </>
   );
 
@@ -111,7 +102,6 @@ const s = StyleSheet.create({
   again: { minHeight: 44, justifyContent: 'center', borderTopWidth: 1, borderTopColor: palette.surface },
   againText: { fontFamily: fonts.semibold, fontSize: 16, color: palette.link },
   row: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  rule: { borderTopWidth: 1, borderTopColor: palette.surface },
   rowText: { fontFamily: fonts.semibold, fontSize: 16, color: palette.ink },
   chev: { fontFamily: fonts.semibold, fontSize: 22, color: palette.neutral[600] },
   footer: { paddingHorizontal: 16, paddingBottom: 12, paddingTop: 4, gap: 8 },

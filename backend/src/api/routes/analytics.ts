@@ -1,8 +1,9 @@
 import { Router, Response } from 'express';
 import { z } from 'zod';
-import { AuthenticatedRequest } from '../middleware/auth';
+import { AuthenticatedRequest, requireRole } from '../middleware/auth';
 import { analyticsService } from '../../services/analyticsService';
 import { addCashOut, closeDay, finishOpenTokens, getDayStatus, getHistory, removeCashOut, reopenDay } from '../../services/dayCloseService';
+import { getWeek } from '../../services/weekService';
 
 const router = Router();
 
@@ -30,6 +31,18 @@ router.get('/day-status', async (req: AuthenticatedRequest, res: Response, next)
 router.get('/history', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
     res.json({ days: await getHistory(req.storeId!) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+const WeekQuery = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((d) => !Number.isNaN(Date.parse(d)), 'Not a date').optional() });
+
+// GET /api/analytics/week?date= - the week holding that date (default: now).
+// For the people who run the shop; staff keep the live Day screen.
+router.get('/week', requireRole('OWNER', 'MANAGER'), async (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    res.json(await getWeek(req.storeId!, WeekQuery.parse(req.query).date));
   } catch (err) {
     next(err);
   }
