@@ -12,7 +12,8 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23101317'/%3E%3Ccircle cx='16' cy='16' r='7' fill='none' stroke='%23C9F158' stroke-width='3.4'/%3E%3C/svg%3E">
 <style>
 /* floq's own dashboard. Served by the backend at /admin, data from /api/dashboard.
-   No build step: plain HTML, CSS, JS. Made for a phone first. */
+   No build step: plain HTML, CSS, JS. Cards on a phone; on a laptop, two
+   columns and a sortable shop table (WIDE in the script matches the CSS). */
 :root{--ink:#101317;--lime:#C9F158;--paper:#F4F5F1;--mist:#ECEEE8;--slate:#5B626C;--line:#D5D9D0;--bad:#A32A12}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--paper);color:var(--ink);font:400 16px/22px 'Anek Latin','Anek Devanagari',system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;overflow-wrap:anywhere}
@@ -39,7 +40,7 @@ h2{font-size:20px;line-height:26px;font-weight:700;margin:28px 0 10px}
 .sub{color:var(--slate)}
 .warn{color:var(--bad);font-weight:600}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:14px;border:1px solid var(--line);background:#fff;color:var(--ink);font-weight:600;text-decoration:none}
+.btn{display:inline-flex;white-space:nowrap;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:14px;border:1px solid var(--line);background:#fff;color:var(--ink);font-weight:600;text-decoration:none}
 .btn.go{background:var(--ink);border-color:var(--ink);color:var(--lime);flex:1}
 .empty{color:var(--slate);margin:0}
 .find{display:flex;gap:8px;margin-bottom:10px}
@@ -53,6 +54,27 @@ h2{font-size:20px;line-height:26px;font-weight:700;margin:28px 0 10px}
 .in h1{font-size:32px;line-height:36px;margin:0 0 8px}
 .in p{margin:0 0 20px;color:var(--slate)}
 #gbtn{min-height:44px}
+@media (min-width:1080px){
+  .wrap{max-width:1200px;padding-inline:32px}
+  .nums{grid-template-columns:repeat(4,1fr)}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:0 24px;align-items:start}
+  .call{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+  .call .acts{margin:0}
+  .call>:first-child{flex:1 1 200px}
+  .call .ask{flex-basis:100%}
+  .find input{max-width:360px}
+  .btn{min-height:38px;padding:0 14px}
+  .btn:hover{border-color:var(--slate)}
+}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:18px;overflow:hidden}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--mist);vertical-align:middle}
+tbody tr:last-child td{border-bottom:0}
+th{font-weight:400;color:var(--slate);padding-block:4px;white-space:nowrap}
+th button{background:none;border:0;padding:8px 0}
+th[aria-sort] button{color:var(--ink);font-weight:600}
+td.num{font-variant-numeric:tabular-nums}
+td .acts{margin:0;flex-wrap:nowrap;justify-content:flex-end}
+.nw{white-space:nowrap}
 footer{padding:20px 0 max(32px,env(safe-area-inset-bottom));color:var(--slate);font-size:15px}
 </style>
 </head>
@@ -69,8 +91,10 @@ footer{padding:20px 0 max(32px,env(safe-area-inset-bottom));color:var(--slate);f
   </div></header>
   <main class="wrap">
     <div id="msg" class="msg" role="status" hidden></div>
-    <h2 id="payh">Payments to approve</h2><div id="pay"></div>
-    <h2 id="callh">Needs a call today</h2><div id="calls"></div>
+    <div class="cols">
+      <section><h2 id="payh">Payments to approve</h2><div id="pay"></div></section>
+      <section><h2 id="callh">Needs a call today</h2><div id="calls"></div></section>
+    </div>
     <h2>All shops</h2>
     <div class="find">
       <input id="q" type="search" placeholder="Name, city or phone" aria-label="Search shops">
@@ -114,6 +138,11 @@ function say(text, bad) {
   if (text && !bad) msgTimer = setTimeout(() => { $('msg').hidden = true; }, 6000);
 }
 
+const phoneText = (phone) => {
+  const n = String(phone || '').replace(/\D/g, '').slice(-10);
+  return n.length === 10 ? n.slice(0, 5) + '\u00a0' + n.slice(5) : '';
+};
+
 function contact(name, phone) {
   const n = String(phone || '').replace(/\D/g, '').slice(-10);
   if (n.length < 10) return '';
@@ -146,17 +175,43 @@ function planText(s) {
   return `${s.plan === 'annual' ? 'Yearly' : 'Monthly'}, ${days(s.daysLeft)} left`;
 }
 
+// Wide screens only. Each heading sorts: first click puts the most useful end on top.
+const WIDE = matchMedia('(min-width:1080px)');
+const COLS = {
+  name: { label: 'Shop', by: (s) => s.name.toLowerCase(), first: 1 },
+  joined: { label: 'Joined', by: (s) => s.joinedAt || '', first: -1 },
+  plan: { label: 'Plan', by: (s) => (s.status === 'new' ? Infinity : s.status === 'expired' ? -1 : s.daysLeft), first: 1 },
+  bills: { label: 'Bills in 7 days', by: (s) => s.billsThisWeek, first: -1 },
+  opened: { label: 'Last opened', by: (s) => s.lastOpenedAt || '', first: -1 },
+};
+let sort = { col: 'joined', dir: -1 };
+
+function shopTable(list) {
+  const by = COLS[sort.col].by;
+  const rows = [...list].sort((a, b) => (by(a) < by(b) ? -1 : by(a) > by(b) ? 1 : 0) * sort.dir);
+  return `<table><thead><tr>${Object.entries(COLS).map(([k, c]) => {
+    const on = sort.col === k;
+    return `<th scope="col"${on ? ` aria-sort="${sort.dir > 0 ? 'ascending' : 'descending'}"` : ''}><button data-sort="${k}">${c.label}${on ? (sort.dir > 0 ? ' ↑' : ' ↓') : ''}</button></th>`;
+  }).join('')}<td></td></tr></thead><tbody>${rows.map((s) => `<tr>
+    <td><b>${esc(s.name)}</b><div class="sub">${[s.city, phoneText(s.phone)].filter(Boolean).map(esc).join(', ')}</div></td>
+    <td class="nw">${s.joinedAt ? date(s.joinedAt) : 'Not recorded'}</td>
+    <td>${esc(planText(s))}</td><td class="num">${s.billsThisWeek}</td>
+    <td class="nw">${s.lastOpenedAt ? time(s.lastOpenedAt) : 'Not recorded'}</td>
+    <td><div class="acts">${contact(s.name, s.phone)}</div></td></tr>`).join('')}</tbody></table>`;
+}
+
 function drawShops() {
   const q = $('q').value.trim().toLowerCase();
   const f = $('f').value;
-  const list = data.shops.filter((s) => (!f || (f === 'paid' ? s.paid : s.status === f)) && (!q || [s.name, s.city, s.phone].join(' ').toLowerCase().includes(q)));
-  $('shops').innerHTML = list.map((s) => `<article class="card">
+  const list = data.shops.filter((s) => (!f || (f === 'paid' ? s.paid : s.status === f)) && (!q || [s.name, s.city].join(' ').toLowerCase().includes(q) || String(s.phone || '').includes(q.replace(/\s/g, ''))));
+  const none = `<p class="empty">${data.shops.length ? 'No shop matches.' : 'No shops yet.'}</p>`;
+  $('shops').innerHTML = !list.length ? none : WIDE.matches ? shopTable(list) : list.map((s) => `<article class="card">
     <div class="name">${esc(s.name)}</div>
-    <div class="sub">${[s.city, s.phone].filter(Boolean).map(esc).join(', ')}</div>
+    <div class="sub">${[s.city, phoneText(s.phone)].filter(Boolean).map(esc).join(', ')}</div>
     <dl class="facts"><dt>Plan</dt><dd>${esc(planText(s))}</dd>
     <dt>Bills in 7 days</dt><dd>${s.billsThisWeek}</dd>
     <dt>Last opened</dt><dd>${s.lastOpenedAt ? time(s.lastOpenedAt) : 'Not recorded'}</dd></dl>
-    <div class="acts">${contact(s.name, s.phone)}</div></article>`).join('') || `<p class="empty">${data.shops.length ? 'No shop matches.' : 'No shops yet.'}</p>`;
+    <div class="acts">${contact(s.name, s.phone)}</div></article>`).join('');
 }
 
 function draw() {
@@ -179,8 +234,8 @@ function draw() {
   $('callh').textContent = 'Needs a call today' + (data.calls.length ? ` (${data.calls.length})` : '');
   $('calls').innerHTML = data.calls.map((c) => {
     const s = shop.get(c.shopId);
-    return `<article class="card"><div class="name">${esc(s.name)}</div><div>${esc(WHY[c.reason](c, s))}</div>
-      <div class="acts">${contact(s.name, s.phone)}</div>${c.paymentId ? buttons(c.paymentId, s.name, c.amount, true) : ''}</article>`;
+    return `<article class="card call"><div><div class="name">${esc(s.name)}</div><div>${esc(WHY[c.reason](c, s))}</div><div class="sub">${phoneText(s.phone)}</div></div>
+      <div class="acts">${contact(s.name, s.phone)}</div>${c.paymentId ? `<div class="ask">${buttons(c.paymentId, s.name, c.amount, true)}</div>` : ''}</article>`;
   }).join('') || '<p class="empty">Nobody needs a call.</p>';
   drawShops();
   $('when').textContent = 'Updated ' + time(new Date().toISOString());
@@ -236,6 +291,13 @@ async function showSignIn() {
 }
 
 document.addEventListener('click', async (ev) => {
+  const head = ev.target.closest('[data-sort]');
+  if (head) {
+    const col = head.dataset.sort;
+    sort = { col, dir: sort.col === col ? -sort.dir : COLS[col].first };
+    drawShops();
+    return document.querySelector(`[data-sort=${col}]`).focus();
+  }
   const b = ev.target.closest('[data-do]');
   if (!b || busy) return;
   const act = b.dataset.do;
@@ -254,6 +316,7 @@ document.addEventListener('click', async (ev) => {
   ask = null;
   await load();
 });
+WIDE.addEventListener('change', () => { if (data) drawShops(); });
 $('q').addEventListener('input', drawShops);
 $('f').addEventListener('change', drawShops);
 $('out').addEventListener('click', async () => {

@@ -2,7 +2,7 @@
 
 floq's own page for running the business: subscription payments to approve, shops that
 need a call, the shop list and a few numbers. One static file, `index.html`, served by the
-backend at `/admin`. Data comes from `/api/dashboard`.
+backend at `/admin`. Data comes from `/api/dashboard`. It works on a laptop (sortable table) and a phone (cards).
 
 It shows shops only. It never shows a shop's customers, their dues or its sales amounts.
 
