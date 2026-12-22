@@ -1,9 +1,11 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import crypto from 'crypto';
+import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { businessDate, businessDayRange } from '@floq/utils';
 import { createServer } from '../src/server';
 import { seedDatabase } from '../src/db/seed';
+import { config } from '../src/config';
 import { query, queryOne } from '../src/db';
 import { getMonth, shiftMonth } from '../src/services/monthService';
 import { analyticsService } from '../src/services/analyticsService';
@@ -166,7 +168,14 @@ describe("the owner's month", () => {
   });
 
   it('is for owners and managers, and so are buying prices', async () => {
-    const staff = getTestAuthHeader('merchant_nila_03', S, 'STAFF');
+    // A real staff login, so this holds whether the role is read from the token or the database.
+    await query(
+      `INSERT INTO users (id, phone, name, role, merchant_id, store_ids_json, status, created_at)
+       VALUES ('month_staff', '9000000001', 'Staff', 'STAFF', 'merchant_nila_03', $1, 'ACTIVE', $2)`,
+      [JSON.stringify([S]), new Date().toISOString()]
+    );
+    const token = jwt.sign({ userId: 'month_staff', phone: '9000000001', merchantId: 'merchant_nila_03', storeIds: [S], role: 'STAFF' }, config.jwtSecret);
+    const staff = { Authorization: `Bearer ${token}`, 'x-store-id': S };
     await request(app).get('/api/analytics/month').set(staff).expect(403);
     await request(app).put('/api/retail/buying-price').set(staff).send({ id: OIL, loose: false, cost: 1 }).expect(403);
     await request(app).put('/api/retail/buying-price').set(owner).send({ id: OIL, loose: false, cost: 0 }).expect(400);
