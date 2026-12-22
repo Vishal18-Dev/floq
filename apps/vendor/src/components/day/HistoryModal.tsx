@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, Modal, ScrollView, TouchableOpacity, StyleSheet, SafeAreaView, ActivityIndicator } from 'react-native';
+import { View, Text, Modal, ScrollView, TouchableOpacity, StyleSheet, SafeAreaView, ActivityIndicator, Platform, StatusBar } from 'react-native';
 import { formatINR } from '@floq/utils';
 import { palette, fonts, borders } from '../../theme';
 import { api, DayHistoryEntry } from '../../services/api';
+import { CashChip } from './CloseDayFlow';
 import { useT } from '../../i18n';
-import { Kicker, EmptyState } from '../common/ui';
+import { EmptyState } from '../common/ui';
 
-/** Read-only list of past closed days, sourced from day_closures. */
+/** Past days, read from the orders. A day is here whether or not anyone closed it. */
 export function HistoryModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { t } = useT();
   const [days, setDays] = useState<DayHistoryEntry[] | null>(null);
@@ -50,7 +51,8 @@ export function HistoryModal({ visible, onClose }: { visible: boolean; onClose: 
                 </View>
                 <View style={styles.daySub}>
                   <Text style={styles.daySubText}>{d.orders} {t('orders')}</Text>
-                  <Text style={styles.daySubText}>{t('cash')} {formatINR(d.cashRevenue)} · {t('upi')} {formatINR(d.upiRevenue)}</Text>
+                  <Text style={styles.daySubText}>{t('cash')} {formatINR(d.cashRevenue)} · {t('upi')} {formatINR(d.upiRevenue)}{d.creditRevenue ? ` · On credit ${formatINR(d.creditRevenue)}` : ''}</Text>
+                  {d.countedCash !== undefined && d.expectedCash !== undefined ? <View style={{ alignSelf: 'flex-start', marginTop: 4 }}><CashChip diff={d.countedCash - d.expectedCash} /></View> : null}
                 </View>
               </View>
             ))}
@@ -62,7 +64,7 @@ export function HistoryModal({ visible, onClose }: { visible: boolean; onClose: 
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: palette.bg },
+  screen: { flex: 1, backgroundColor: palette.bg, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 0 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, borderBottomWidth: borders.rule, borderBottomColor: palette.divider },
   title: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 22, letterSpacing: -0.5, color: palette.ink },
   close: { fontFamily: fonts.semibold, fontSize: 15, color: palette.accent },
@@ -72,5 +74,5 @@ const styles = StyleSheet.create({
   dayDate: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 17, color: palette.ink },
   dayRevenue: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 22, letterSpacing: -0.6, color: palette.ink },
   daySub: { marginTop: 4, gap: 2 },
-  daySubText: { fontFamily: fonts.body, fontSize: 13, color: palette.neutral[700] },
+  daySubText: { fontFamily: fonts.body, fontSize: 15, color: palette.neutral[700] },
 });

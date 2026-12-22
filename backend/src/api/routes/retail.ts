@@ -80,7 +80,8 @@ router.post('/customers/:id/paid', requireRole('OWNER', 'MANAGER'), async (req: 
       return;
     }
     const amount = req.body?.amount != null ? Number(req.body.amount) : null;
-    const updated = await applyPayment(req.storeId!, cust.id, amount, { note: req.body?.note });
+    const method = ['UPI', 'CASH', 'BANK'].includes(req.body?.method) ? req.body.method : undefined;
+    const updated = await applyPayment(req.storeId!, cust.id, amount, { method, note: req.body?.note });
     res.json({ customer: mapCustomer(updated) });
   } catch (err) {
     next(err);

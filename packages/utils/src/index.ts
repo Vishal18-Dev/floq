@@ -192,20 +192,28 @@ export class WebAudioSynthesizer {
   }
 }
 
-// Business day = the shop's local calendar day (India, UTC+5:30, no DST), so
-// "today" rolls over at midnight IST, not 05:30 IST.
+// Business day = the shop's day in India (UTC+5:30, no DST), running from 4 am
+// to 4 am: a sale at 12:15 at night still belongs to the evening before.
 // ponytail: fixed IST offset; every store is Asia/Kolkata. Read stores.timezone if we ever leave India.
 const IST_OFFSET_MS = 330 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** Hour (IST) at which one business day ends and the next begins. */
+export const DAY_START_HOUR = 4;
+const DAY_START_MS = DAY_START_HOUR * 60 * 60 * 1000;
 
-/** YYYY-MM-DD of the IST calendar day containing `d`. */
+/** YYYY-MM-DD of the business day containing `d`. */
 export function businessDate(d: Date = new Date()): string {
-  return new Date(d.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
+  return new Date(d.getTime() + IST_OFFSET_MS - DAY_START_MS).toISOString().slice(0, 10);
 }
 
-/** UTC ISO bounds [start, end] of an IST business day, for created_at comparisons. */
+/** `date` (YYYY-MM-DD) moved by `days`. */
+export function shiftDate(date: string, days: number): string {
+  return new Date(Date.parse(`${date}T00:00:00.000Z`) + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** UTC ISO bounds [start, end] of a business day (4 am to 4 am IST), for created_at comparisons. */
 export function businessDayRange(date: string): { start: string; end: string } {
-  const start = Date.parse(`${date}T00:00:00.000Z`) - IST_OFFSET_MS;
+  const start = Date.parse(`${date}T00:00:00.000Z`) - IST_OFFSET_MS + DAY_START_MS;
   return { start: new Date(start).toISOString(), end: new Date(start + DAY_MS - 1).toISOString() };
 }
 

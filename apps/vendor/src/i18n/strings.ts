@@ -77,8 +77,8 @@ export const STRINGS = {
   noSalesYet: { en: 'No sales yet today', ta: 'இன்று இன்னும் விற்பனை இல்லை', hi: 'आज अभी तक कोई बिक्री नहीं', mr: 'आज अजून विक्री नाही' },
   firstOrderHint: { en: 'Your first order will show here', ta: 'உங்கள் முதல் ஆர்டர் இங்கே தெரியும்', hi: 'आपका पहला ऑर्डर यहाँ दिखेगा', mr: 'तुमचा पहिला ऑर्डर इथे दिसेल' },
   viewHistory: { en: 'Past days', ta: 'முந்தைய நாட்கள்', hi: 'पिछले दिन', mr: 'मागील दिवस' },
-  noHistoryYet: { en: 'No closed days yet', ta: 'இதுவரை மூடிய நாட்கள் இல்லை', hi: 'अभी तक कोई बंद दिन नहीं', mr: 'अजून बंद केलेले दिवस नाहीत' },
-  historyHint: { en: 'Close a day to record it here', ta: 'இங்கே பதிவு செய்ய ஒரு நாளை முடிக்கவும்', hi: 'यहाँ दर्ज करने के लिए दिन बंद करें', mr: 'इथे नोंदवण्यासाठी दिवस बंद करा' },
+  noHistoryYet: { en: 'No past days yet', ta: 'இதுவரை முந்தைய நாட்கள் இல்லை', hi: 'अभी तक कोई पिछला दिन नहीं', mr: 'अजून मागील दिवस नाहीत' },
+  historyHint: { en: 'Each day shows here by itself', ta: 'ஒவ்வொரு நாளும் தானாக இங்கே தெரியும்', hi: 'हर दिन यहाँ अपने आप दिखेगा', mr: 'प्रत्येक दिवस इथे आपोआप दिसेल' },
 
   // Subscription
   subscribe: { en: 'Subscribe', ta: 'சந்தா சேர்', hi: 'सब्सक्राइब करें', mr: 'सदस्यता घ्या' },

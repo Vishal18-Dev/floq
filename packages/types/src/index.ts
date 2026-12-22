@@ -360,6 +360,8 @@ export interface StoreSettings {
   qrEnabled?: boolean;
   /** Ordering stays on but the page shows "order at the counter" for now. */
   qrPaused?: boolean;
+  /** Paused by closing the day: QR orders come back by themselves at this time (ISO). */
+  qrPausedUntil?: string;
   /** Offer "pay at the counter" under the UPI slider. */
   qrPayAtCounter?: boolean;
   /** Above this many open QR orders the page says "order at the counter". */
@@ -458,6 +460,47 @@ export interface DailySalesSummary {
   hourlyDistribution: HourlyMetric[];
   averagePreparationMinutes: number;
   delayedOrdersCount: number;
+}
+
+/** One "cash taken out" note: money that left the box during the day. */
+export interface CashOut {
+  id: string;
+  amount: number;
+  reason?: string;
+  createdAt: string;
+}
+
+/** A token still open when the owner closes the day. */
+export interface OpenToken {
+  id: string;
+  ticketNumber: string;
+  status: OrderStatus;
+  total: number;
+  items: string;
+  /** Older than today: left over from an earlier day. */
+  carried: boolean;
+}
+
+/** Everything the end-of-day wrap-up needs, in one answer. */
+export interface DayStatus {
+  businessDate: string;
+  carriedOverTokens: number;
+  closed: boolean;
+  closure: {
+    closedAt: string;
+    expectedCash?: number;
+    countedCash?: number;
+    keptForTomorrow?: number;
+    /** Sales made after the day was closed. */
+    ordersSince: number;
+    revenueSince: number;
+  } | null;
+  cash: { opening: number; sales: number; dues: number; takenOut: number; expected: number };
+  cashOuts: CashOut[];
+  openTokens: OpenToken[];
+  /** The same weekday last week, when the shop sold anything then. */
+  lastWeek: { businessDate: string; revenue: number; orders: number } | null;
+  qr: { enabled: boolean; paused: boolean; pausedUntil?: string; resumesAt: string };
 }
 
 export interface PublicStoreInfo {

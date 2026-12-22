@@ -1,20 +1,19 @@
 import React from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert } from 'react-native';
+import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { DailySalesSummary, Product, CreditCustomer } from '@floq/types';
 import { palette, fonts } from '../../theme';
 import { HeroCard } from '../common/ui';
+import { useDayClose } from '../day/DayClose';
 import { INR, entries, daysLeft, isOverdue, customerDays, retailPrefs } from '../../services/retail';
 
 export function DayScreenRetail({
   summary,
   products,
   customers,
-  onCloseDay,
 }: {
   summary: DailySalesSummary | null;
   products: Product[];
   customers: CreditCustomer[];
-  onCloseDay: () => void;
 }) {
   const revenue = summary?.revenue || 0;
   const bills = summary?.orders || 0;
@@ -51,15 +50,11 @@ export function DayScreenRetail({
   }
   if (!insights.length) insights.push(`Stock and dues look fine for the next ${LOW_DAYS} days.`);
 
-  const confirmClose = () =>
-    Alert.alert('Close the day?', 'This snapshots today’s totals. You can still see them in history.', [
-      { text: 'Not yet', style: 'cancel' },
-      { text: 'Close the day', onPress: onCloseDay },
-    ]);
+  const day = useDayClose(summary, low.map((e) => e.name));
 
   return (
     <View style={styles.wrap}>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 24 }}>
+      <ScrollView key={day.scrollKey} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 24 }}>
         <HeroCard>
           <View>
             <Text style={styles.label}>Today's sales</Text>
@@ -78,6 +73,8 @@ export function DayScreenRetail({
             ))}
           </View>
         </HeroCard>
+
+        {day.closedCard}
 
         <View style={styles.collectedCard}>
           <Text style={styles.collectedLabel}>Dues collected today</Text>
@@ -108,13 +105,12 @@ export function DayScreenRetail({
           ))}
           <Text style={styles.insightFoot}>Based on your recent sales and dues.</Text>
         </View>
+
+        <View style={[styles.card, { gap: 0 }]}>{day.rows}</View>
       </ScrollView>
 
-      <View style={styles.footer}>
-        <TouchableOpacity style={styles.closeBtn} onPress={confirmClose} activeOpacity={0.85}>
-          <Text style={styles.closeText}>Close the day</Text>
-        </TouchableOpacity>
-      </View>
+      {day.footer}
+      {day.modals}
     </View>
   );
 }
@@ -145,7 +141,4 @@ const styles = StyleSheet.create({
   insightText: { fontFamily: fonts.body, fontSize: 16, color: palette.bg, lineHeight: 22, paddingTop: 8 },
   insightBorder: { borderTopWidth: 1, borderTopColor: 'rgba(255,246,227,0.16)' },
   insightFoot: { fontFamily: fonts.body, fontSize: 14, color: palette.surface },
-  footer: { padding: 16 },
-  closeBtn: { borderRadius: 14, minHeight: 60, backgroundColor: palette.highlight, alignItems: 'center', justifyContent: 'center' },
-  closeText: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 20, color: palette.onHighlight },
 });

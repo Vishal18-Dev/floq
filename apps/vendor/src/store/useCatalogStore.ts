@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { Category, DailySalesSummary, Product } from '@floq/types';
+import { Category, DailySalesSummary, DayStatus, Product } from '@floq/types';
 import { api } from '../services/api';
 import { NativeStorageService } from '../services/storage';
 
@@ -8,10 +8,12 @@ interface CatalogState {
   categories: Category[];
   dailySummary: DailySalesSummary | null;
   carriedOverTokens: number;
+  dayStatus: DayStatus | null;
   isLoading: boolean;
   loadCatalog: () => Promise<void>;
   loadAnalytics: () => Promise<void>;
   loadDayStatus: () => Promise<void>;
+  setDayStatus: (s: DayStatus) => void;
   refreshAnalytics: () => void;
   saveProduct: (data: Partial<Product>) => Promise<void>;
   deleteProduct: (id: string) => Promise<void>;
@@ -49,6 +51,7 @@ export const useCatalogStore = create<CatalogState>((set, get) => ({
   categories: [],
   dailySummary: null,
   carriedOverTokens: 0,
+  dayStatus: null,
   isLoading: false,
 
   loadCatalog: async () => {
@@ -80,12 +83,14 @@ export const useCatalogStore = create<CatalogState>((set, get) => ({
 
   loadDayStatus: async () => {
     try {
-      const s = await api.getDayStatus();
-      set({ carriedOverTokens: s.carriedOverTokens });
+      get().setDayStatus(await api.getDayStatus());
     } catch {
       /* ignore */
     }
   },
+
+  // A server from before the wrap-up sends no cash figures; wait for the new one.
+  setDayStatus: (s) => set({ carriedOverTokens: s.carriedOverTokens, dayStatus: s.cash ? s : null }),
 
   refreshAnalytics: () => {
     get().loadAnalytics();

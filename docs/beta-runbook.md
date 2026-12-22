@@ -72,7 +72,7 @@ npx eas build -p android --profile preview
 - **Sell:** tap items → CHARGE → Cash or UPI QR → token. Or tap the `₹ amount` toggle for quick-charge with no catalogue.
 - **Sold out:** long-press an item on the Sell grid (or use Settings → Manage items).
 - **Queue** (food only): advance tokens New → Preparing → Ready (voice call-out) → Hand over.
-- **Day:** today's totals, cash/UPI split, top items, and **Close the day** (open tokens carry to tomorrow).
+- **Day:** today's totals, cash/UPI split, top items, cash taken out, past days (they fill themselves; a day runs 4 am to 4 am), and **Close the day** (clear open tokens, count the cash, pause QR orders until opening time, share the summary).
 - **Offline:** cash sales are queued locally and sync automatically when the network returns.
 
 ## Safety notes

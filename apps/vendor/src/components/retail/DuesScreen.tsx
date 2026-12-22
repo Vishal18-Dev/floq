@@ -29,12 +29,13 @@ export function DuesScreen({ customers, storeName, onOpenBills }: { customers: C
   );
 
   const gotPaid = (c: CreditCustomer) => {
-    Alert.alert('Mark fully paid?', `Clear ${INR(c.owes)} owed by ${c.name}?`, [
+    // Cash goes in the box and is counted at night, so ask how it was paid.
+    const pay = (method: 'CASH' | 'UPI') => () =>
+      markPaid(c.id, method).catch((e) => Alert.alert('Could not update', e?.message || 'Try again.'));
+    Alert.alert(`${INR(c.owes)} paid in full?`, `How did ${c.name} pay?`, [
       { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Got paid',
-        onPress: () => markPaid(c.id).catch((e) => Alert.alert('Could not update', e?.message || 'Try again.')),
-      },
+      { text: 'UPI', onPress: pay('UPI') },
+      { text: 'Cash', onPress: pay('CASH') },
     ]);
   };
 

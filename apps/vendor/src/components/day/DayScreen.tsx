@@ -1,53 +1,32 @@
-import React, { useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert } from 'react-native';
-import { DailySalesSummary } from '@floq/types';
+import React from 'react';
+import { View, Text, ScrollView, StyleSheet, TouchableOpacity } from 'react-native';
+import { DailySalesSummary, Product } from '@floq/types';
 import { formatINR } from '@floq/utils';
 import { palette, fonts } from '../../theme';
 import { useT } from '../../i18n';
-import { HistoryModal } from './HistoryModal';
+import { useDayClose } from './DayClose';
 
 interface Props {
   dailySummary: DailySalesSummary | null;
-  onCloseDay: () => Promise<void>;
+  products: Product[];
   onManageItems: () => void;
 }
 
 // Day — design 4c. Real totals only: cash/UPI split and best sellers.
-export const DayScreen: React.FC<Props> = ({ dailySummary, onCloseDay, onManageItems }) => {
+export const DayScreen: React.FC<Props> = ({ dailySummary, products, onManageItems }) => {
   const { t, bi, localFont } = useT();
-  const [closing, setClosing] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
 
   const revenue = dailySummary?.revenue ?? 0;
   const orders = dailySummary?.orders ?? 0;
   const top = (dailySummary?.topProducts ?? []).slice(0, 5);
   const maxQty = top.reduce((m, p) => Math.max(m, p.quantity), 0) || 1;
   const localSales = bi('todaysSales').secondary;
-  const localClose = bi('closeTheDay').secondary;
 
-  const confirmClose = () => {
-    Alert.alert('Close the day?', 'This records today’s totals. Any open tokens carry over to tomorrow. You can keep selling after.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Close day',
-        onPress: async () => {
-          setClosing(true);
-          try {
-            await onCloseDay();
-            Alert.alert('Day closed', 'Today’s totals are saved.');
-          } catch (e: any) {
-            Alert.alert('Could not close', e?.message || 'Try again.');
-          } finally {
-            setClosing(false);
-          }
-        },
-      },
-    ]);
-  };
+  const day = useDayClose(dailySummary, products.filter((p) => !p.isAvailable).map((p) => p.name));
 
   return (
     <View style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView key={day.scrollKey} contentContainerStyle={styles.body}>
         <View>
           <Text style={styles.label16}>
             {bi('todaysSales').primary}
@@ -56,6 +35,8 @@ export const DayScreen: React.FC<Props> = ({ dailySummary, onCloseDay, onManageI
           <Text style={styles.revenue}>{formatINR(revenue)}</Text>
           <Text style={styles.muted16}>{orders} {t('orders')}</Text>
         </View>
+
+        {day.closedCard}
 
         <View style={styles.split}>
           <View style={styles.splitCard}>
@@ -88,26 +69,17 @@ export const DayScreen: React.FC<Props> = ({ dailySummary, onCloseDay, onManageI
           )}
         </View>
 
-        <View style={styles.card}>
+        <View style={[styles.card, { gap: 0 }]}>
           <TouchableOpacity style={styles.linkRow} onPress={onManageItems}>
             <Text style={styles.linkText}>Menu and prices</Text>
             <Text style={styles.chev}>›</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.linkRow, styles.rule]} onPress={() => setHistoryOpen(true)}>
-            <Text style={styles.linkText}>{bi('viewHistory').primary}</Text>
-            <Text style={styles.chev}>›</Text>
-          </TouchableOpacity>
+          <View style={styles.rule}>{day.rows}</View>
         </View>
       </ScrollView>
 
-      <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
-        <TouchableOpacity style={[styles.closeBtn, closing && { opacity: 0.5 }]} disabled={closing} onPress={confirmClose}>
-          <Text style={styles.closeLabel}>{closing ? '…' : bi('closeTheDay').primary}</Text>
-          {localClose ? <Text style={[styles.closeSub, { fontFamily: localFont() }]}>{localClose}</Text> : null}
-        </TouchableOpacity>
-      </View>
-
-      <HistoryModal visible={historyOpen} onClose={() => setHistoryOpen(false)} />
+      {day.footer}
+      {day.modals}
     </View>
   );
 };
@@ -132,7 +104,4 @@ const styles = StyleSheet.create({
   rule: { borderTopWidth: 1, borderTopColor: palette.surface },
   linkText: { fontFamily: fonts.semibold, fontSize: 16, color: palette.ink },
   chev: { fontFamily: fonts.semibold, fontSize: 22, color: palette.neutral[600] },
-  closeBtn: { borderRadius: 14, minHeight: 60, backgroundColor: palette.highlight, justifyContent: 'center', paddingHorizontal: 18 },
-  closeLabel: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 20, lineHeight: 24, color: palette.onHighlight },
-  closeSub: { fontSize: 14, color: palette.onHighlight },
 });
