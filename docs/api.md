@@ -44,6 +44,7 @@ The backend validates that the merchant owns the requested store on every reques
 
 ### Analytics & Sync
 - `GET /api/analytics/daily?date={YYYY-MM-DD}` — Daily sales summary, hourly peak, AOV, and top products.
+- `GET /api/analytics/week?date={YYYY-MM-DD}` — The Monday-to-Sunday week holding that date (owners and managers): daily sales, change against the week before, items up and down, busy hours, and findings.
 - `POST /api/sync` — Reconciles offline-created cash transactions idempotently.
 
 ---

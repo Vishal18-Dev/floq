@@ -462,6 +462,59 @@ export interface DailySalesSummary {
   delayedOrdersCount: number;
 }
 
+/** One day of the Week view. */
+export interface WeekDay {
+  businessDate: string;
+  revenue: number;
+  orders: number;
+  /** Still to come: drawn as an empty slot, not as a day with no sales. */
+  future?: boolean;
+  expectedCash?: number;
+  countedCash?: number;
+}
+
+/** An item's sales this week against the same stretch of last week. */
+export interface ItemChange {
+  name: string;
+  /** Pieces or packs; grams for loose goods. */
+  now: number;
+  before: number;
+  unit: 'UNIT' | 'GRAM';
+}
+
+/** Something worth telling the owner. The app writes the words. */
+export type WeekFinding =
+  | { kind: 'QUIET_HOURS'; from: number; to: number; perHour: number; otherPerHour: number }
+  | { kind: 'BUSY_HOURS'; weekday: number; from: number; to: number; perHour: number }
+  | { kind: 'ITEM_DOWN'; name: string; now: number; before: number; unit: 'UNIT' | 'GRAM' }
+  | { kind: 'BEST_DAY'; businessDate: string; revenue: number };
+
+/** QR customers who came back. Phones are counted, not people, so it is always a little low. */
+export type ReturningCustomers =
+  | { ready: false; readyOn: string }
+  | { ready: true; customers: number; returned: number; missingRegulars: number };
+
+/** GET /api/analytics/week. Weeks run Monday to Sunday, in 4 am business days. */
+export interface WeekSummary {
+  start: string;
+  end: string;
+  current: boolean;
+  /** False on the shop's first week, so the app hides the back arrow. */
+  hasEarlier: boolean;
+  revenue: number;
+  orders: number;
+  days: WeekDay[];
+  /** The week before, up to the same moment. Null until there is a full week to compare with. */
+  previous: { revenue: number; orders: number } | null;
+  up: ItemChange[];
+  down: ItemChange[];
+  findings: WeekFinding[];
+  /** Average bills an hour over the last 4 weeks: [Monday..Sunday][0..23]. Null under two weeks of sales. */
+  hours: number[][] | null;
+  /** Null when the shop has no, or too few, QR customers this week. */
+  returning: ReturningCustomers | null;
+}
+
 /** One "cash taken out" note: money that left the box during the day. */
 export interface CashOut {
   id: string;

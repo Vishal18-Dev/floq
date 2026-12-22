@@ -30,6 +30,7 @@ export const STRINGS = {
   stock: { en: 'Stock', ta: 'சரக்கு', hi: 'स्टॉक', mr: 'साठा' },
   day: { en: 'Day', ta: 'நாள்', hi: 'दिन', mr: 'दिवस' },
   today: { en: 'Today', ta: 'இன்று', hi: 'आज', mr: 'आज' },
+  week: { en: 'Week', ta: 'வாரம்', hi: 'हफ़्ता', mr: 'आठवडा' },
   orders: { en: 'orders', ta: 'ஆர்டர்கள்', hi: 'ऑर्डर', mr: 'ऑर्डर' },
 
   // Sell
@@ -76,9 +77,6 @@ export const STRINGS = {
   closeTheDay: { en: 'Close the day', ta: 'நாளை முடி', hi: 'दिन बंद करें', mr: 'दिवस बंद करा' },
   noSalesYet: { en: 'No sales yet today', ta: 'இன்று இன்னும் விற்பனை இல்லை', hi: 'आज अभी तक कोई बिक्री नहीं', mr: 'आज अजून विक्री नाही' },
   firstOrderHint: { en: 'Your first order will show here', ta: 'உங்கள் முதல் ஆர்டர் இங்கே தெரியும்', hi: 'आपका पहला ऑर्डर यहाँ दिखेगा', mr: 'तुमचा पहिला ऑर्डर इथे दिसेल' },
-  viewHistory: { en: 'Past days', ta: 'முந்தைய நாட்கள்', hi: 'पिछले दिन', mr: 'मागील दिवस' },
-  noHistoryYet: { en: 'No past days yet', ta: 'இதுவரை முந்தைய நாட்கள் இல்லை', hi: 'अभी तक कोई पिछला दिन नहीं', mr: 'अजून मागील दिवस नाहीत' },
-  historyHint: { en: 'Each day shows here by itself', ta: 'ஒவ்வொரு நாளும் தானாக இங்கே தெரியும்', hi: 'हर दिन यहाँ अपने आप दिखेगा', mr: 'प्रत्येक दिवस इथे आपोआप दिसेल' },
 
   // Subscription
   subscribe: { en: 'Subscribe', ta: 'சந்தா சேர்', hi: 'सब्सक्राइब करें', mr: 'सदस्यता घ्या' },

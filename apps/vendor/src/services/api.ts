@@ -3,6 +3,7 @@ import {
   Category,
   CreditCustomer,
   DailySalesSummary, DayStatus,
+  WeekSummary,
   Order,
   OrderStatus,
   Product,
@@ -106,19 +107,6 @@ export interface BillRow {
 }
 
 export type BillVia = 'WHATSAPP' | 'EMAIL' | 'BOTH';
-
-export interface DayHistoryEntry {
-  businessDate: string;
-  /** Empty when the day ended by itself, without a wrap-up. */
-  closedAt?: string;
-  revenue: number;
-  orders: number;
-  cashRevenue: number;
-  upiRevenue: number;
-  creditRevenue?: number;
-  expectedCash?: number;
-  countedCash?: number;
-}
 
 export interface CloseDayInput {
   openingCash?: number;
@@ -628,8 +616,9 @@ class NativeApiClient {
     return this.request(`/analytics/cash-out/${id}`, { method: 'DELETE' });
   }
 
-  public async getHistory(): Promise<{ days: DayHistoryEntry[] }> {
-    return this.request('/analytics/history');
+  /** The Monday-to-Sunday week holding `date`; without one, the week worth opening on. */
+  public async getWeek(date?: string): Promise<WeekSummary> {
+    return this.request(`/analytics/week${date ? `?date=${date}` : ''}`);
   }
 
   public async getSubscription(): Promise<SubscriptionStatus> {

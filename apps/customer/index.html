@@ -87,6 +87,7 @@ html[lang=hi] .m-hi{font-size:54px;line-height:1}
 .rcpt{margin:-12px 14px 0;background:#fff;border-radius:18px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;box-shadow:0 8px 24px rgba(16,19,23,.08);position:relative}
 .ln{display:flex;align-items:baseline;gap:8px;font-size:17px}.ln i{flex:1;border-bottom:2px dotted var(--line)}
 .nm{margin:14px 14px 0;display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--slate)}
+.visit{margin:14px 14px 0;font-size:14px;line-height:1.4;color:var(--slate)}.visit a{color:inherit}
 .nm input{min-height:52px;border-radius:14px;border:1px solid var(--line);background:#fff;padding:0 14px;font-size:18px;font-family:inherit;color:var(--ink)}
 .p-foot{margin-top:auto;padding:12px 14px calc(12px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:4px}
 .slide{position:relative;height:72px;border-radius:24px;background:var(--ink);overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -221,6 +222,7 @@ const T = {
     toPay: (s) => `To pay, ${s}`, nameFor: 'Name for your token (optional)', namePh: 'Your name',
     trust: (s) => `Your money goes straight to ${s}'s own UPI. Your token is confirmed the moment it lands.`,
     slide: 'Slide to pay by UPI', opening: 'Opening your UPI app…', placing: 'Placing your order…',
+    visit: 'When you order, this phone gets a random code so the shop can count repeat visits. It holds no name or number.', privacy: 'Privacy',
     counterInstead: 'Pay at the counter instead', counterOnly: 'Order now, pay at the counter',
     token: 'TOKEN', paid: (a) => `PAID ₹${a}`, payAt: (a) => `PAY ₹${a} AT COUNTER`, waitingPay: 'WAITING FOR PAYMENT', cancelled: 'CANCELLED',
     stPaid: 'Paid', stPay: 'Pay', stCounter: 'Pay at counter', stQueue: 'In the queue', stTawa: 'On the tawa', stReady: 'Ready',
@@ -254,6 +256,7 @@ const T = {
     toPay: (s) => `${s} को देना है`, nameFor: 'टोकन पर आपका नाम (ज़रूरी नहीं)', namePh: 'आपका नाम',
     trust: (s) => `पैसे सीधे ${s} के अपने UPI में जाते हैं। पैसे पहुँचते ही आपका टोकन पक्का हो जाता है।`,
     slide: 'UPI से पे करने के लिए स्लाइड करें', opening: 'आपका UPI ऐप खुल रहा है…', placing: 'ऑर्डर भेज रहे हैं…',
+    visit: 'ऑर्डर करने पर इस फ़ोन को एक रैंडम कोड मिलता है, ताकि दुकान गिन सके कि ग्राहक दोबारा आए या नहीं। इसमें नाम या नंबर नहीं होता।', privacy: 'प्राइवेसी',
     counterInstead: 'काउंटर पर पैसे दूँगा', counterOnly: 'अभी ऑर्डर करें, काउंटर पर पैसे दें',
     token: 'टोकन', paid: (a) => `₹${a} पेड`, payAt: (a) => `काउंटर पर ₹${a} दें`, waitingPay: 'पेमेंट का इंतज़ार', cancelled: 'रद्द',
     stPaid: 'पेड', stPay: 'पे करें', stCounter: 'काउंटर पर पैसे', stQueue: 'लाइन में', stTawa: 'तवे पर', stReady: 'तैयार',
@@ -389,6 +392,7 @@ function payView() {
     <div class="rcpt">${rows}</div>
     <label class="nm">${esc(t('nameFor'))}<input type="text" id="nm" maxlength="24" autocomplete="given-name" placeholder="${esc(t('namePh'))}" value="${esc(st.name)}"></label>
     ${upi ? `<p class="trust">${ICON_OK}${esc(t('trust', shopName()))}</p>` : ''}
+    <p class="visit">${esc(t('visit'))} <a href="https://floqapp.in/privacy/" target="_blank" rel="noopener">${esc(t('privacy'))}</a></p>
     <div class="p-foot">
       ${upi ? `<div class="slide" data-slide><div class="fill"></div><div class="txt">${esc(t('slide'))}</div><div class="knob" role="button" tabindex="0" aria-label="${esc(t('slide'))}, ₹${rupees(total())}">›</div></div>` : ''}
       ${upi && ctr ? `<button class="ctr" data-act="counter">${esc(t('counterInstead'))}</button>` : ''}
