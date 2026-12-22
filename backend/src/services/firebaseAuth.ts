@@ -7,16 +7,18 @@ import { verifyPhoneProof } from './smsOtp';
 const CERTS_URL =
   'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
 
-let certCache: { certs: Record<string, string>; exp: number } = { certs: {}, exp: 0 };
+const certCache = new Map<string, { certs: Record<string, string>; exp: number }>();
 
-async function getCerts(): Promise<Record<string, string>> {
-  if (Date.now() < certCache.exp && Object.keys(certCache.certs).length) return certCache.certs;
-  const res = await fetch(CERTS_URL);
-  if (!res.ok) throw new Error('Could not fetch Firebase signing certificates');
+/** Google's current signing certs at `url`, by key id, cached as long as Google says. */
+export async function getCerts(url: string): Promise<Record<string, string>> {
+  const cached = certCache.get(url);
+  if (cached && Date.now() < cached.exp && Object.keys(cached.certs).length) return cached.certs;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('Could not fetch Google signing certificates');
   const certs = (await res.json()) as Record<string, string>;
   const m = (res.headers.get('cache-control') || '').match(/max-age=(\d+)/);
   const ttl = m ? parseInt(m[1], 10) * 1000 : 3600_000;
-  certCache = { certs, exp: Date.now() + ttl };
+  certCache.set(url, { certs, exp: Date.now() + ttl });
   return certs;
 }
 
@@ -39,7 +41,7 @@ export async function verifyFirebaseIdToken(idToken: string): Promise<FirebaseId
   if (!decoded || typeof decoded === 'string' || !decoded.header?.kid) {
     throw new Error('Malformed ID token');
   }
-  const cert = (await getCerts())[decoded.header.kid];
+  const cert = (await getCerts(CERTS_URL))[decoded.header.kid];
   if (!cert) throw new Error('Unknown token signing key');
 
   const payload = jwt.verify(idToken, cert, {

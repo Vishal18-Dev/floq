@@ -31,6 +31,10 @@ services:
         value: "*"                    # tighten to your web origins if/when you add a web client
       - key: SUB_COLLECTION_UPI_ID
         sync: false                   # SET THIS YOURSELF: floq's business VPA for subscription payments
+      - key: ADMIN_GOOGLE_CLIENT_ID
+        sync: false                   # SET THIS YOURSELF: Google sign-in for /admin (see apps/admin/README.md)
+      - key: ADMIN_EMAILS
+        sync: false                   # SET THIS YOURSELF: Google emails allowed into /admin, comma separated
       - key: PIN_LENGTH
         value: "4"
 

@@ -84,4 +84,6 @@ export const createLimits = () => ({
   qrPublic: rateLimit({ windowMs: MIN, max: 600 }),
   qrPlaceOrder: rateLimit({ windowMs: MIN, max: 60, message: 'Too many orders from this network. Please wait a minute or order at the counter.' }),
   admin: rateLimit({ windowMs: 15 * MIN, max: 20 }),
+  dashboardSignIn: rateLimit({ windowMs: 15 * MIN, max: 20 }),
+  dashboard: rateLimit({ windowMs: MIN, max: 120 }),
 });
