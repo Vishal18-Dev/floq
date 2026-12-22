@@ -64,7 +64,6 @@ export interface CartLine {
   qtyLabel: string;
   label: string;
   amount: number;
-  cost: number;
 }
 
 /** Resolve the cart into priced lines. `wholesale` prices packs at their
@@ -79,17 +78,16 @@ export function cartLines(products: Product[], cart: Cart, wholesale = false): C
       if (!e) return null;
       if (e.loose) {
         const amount = Math.round(((e.product.perKg ?? 0) * q) / 1000);
-        return { key, entry: e, qty: q, qtyLabel: fmtG(q), label: e.product.name.replace(' (loose)', ''), amount, cost: Math.round(amount * 0.7) };
+        return { key, entry: e, qty: q, qtyLabel: fmtG(q), label: e.product.name.replace(' (loose)', ''), amount };
       }
       const k = e.pack!;
       const unit = wholesale ? k.wholesalePrice ?? k.price : k.price;
-      return { key, entry: e, qty: q, qtyLabel: `${q}×`, label: e.name, amount: unit * q, cost: (k.costPrice ?? 0) * q };
+      return { key, entry: e, qty: q, qtyLabel: `${q}×`, label: e.name, amount: unit * q };
     })
     .filter(Boolean) as CartLine[];
 }
 
 export const cartTotal = (lines: CartLine[]): number => lines.reduce((s, l) => s + l.amount, 0);
-export const cartProfit = (lines: CartLine[]): number => lines.reduce((s, l) => s + (l.amount - l.cost), 0);
 export const cartCount = (cart: Cart): number => Object.keys(cart).filter((k) => cart[k] > 0).length;
 
 /** Cash tender suggestions: exact, then round up to ₹100 / ₹500 / a note. */

@@ -30,6 +30,7 @@ export const STRINGS = {
   stock: { en: 'Stock', ta: 'சரக்கு', hi: 'स्टॉक', mr: 'साठा' },
   day: { en: 'Day', ta: 'நாள்', hi: 'दिन', mr: 'दिवस' },
   today: { en: 'Today', ta: 'இன்று', hi: 'आज', mr: 'आज' },
+  month: { en: 'Month', ta: 'மாதம்', hi: 'महीना', mr: 'महिना' },
   week: { en: 'Week', ta: 'வாரம்', hi: 'हफ़्ता', mr: 'आठवडा' },
   orders: { en: 'orders', ta: 'ஆர்டர்கள்', hi: 'ऑर्डर', mr: 'ऑर्डर' },
 

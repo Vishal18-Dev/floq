@@ -4,6 +4,7 @@ import {
   CreditCustomer,
   DailySalesSummary, DayStatus,
   WeekSummary,
+  MonthSummary,
   Order,
   OrderStatus,
   Product,
@@ -576,6 +577,7 @@ class NativeApiClient {
     perKg?: number;
     stockGrams?: number;
     dailyGrams?: number;
+    costPerKg?: number;
     pack?: { size: string; price: number; wholesalePrice?: number; costPrice?: number; stock: number; caseQty?: number; dailyRate?: number };
   }): Promise<{ id: string }> {
     return this.request('/retail/products', { method: 'POST', body: JSON.stringify(data) });
@@ -619,6 +621,16 @@ class NativeApiClient {
   /** The Monday-to-Sunday week holding `date`; without one, the week worth opening on. */
   public async getWeek(date?: string): Promise<WeekSummary> {
     return this.request(`/analytics/week${date ? `?date=${date}` : ''}`);
+  }
+
+  /** One month (YYYY-MM); without it, the month worth opening on. */
+  public async getMonth(month?: string): Promise<MonthSummary> {
+    return this.request(`/analytics/month${month ? `?month=${month}` : ''}`);
+  }
+
+  /** What the shop pays: per piece for a pack, per kg for a loose good. */
+  public async setBuyingPrice(id: string, loose: boolean, cost: number): Promise<{ success: boolean }> {
+    return this.request('/retail/buying-price', { method: 'PUT', body: JSON.stringify({ id, loose, cost }) });
   }
 
   public async getSubscription(): Promise<SubscriptionStatus> {

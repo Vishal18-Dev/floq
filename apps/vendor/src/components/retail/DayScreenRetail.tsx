@@ -17,7 +17,8 @@ export function DayScreenRetail({
 }) {
   const revenue = summary?.revenue || 0;
   const bills = summary?.orders || 0;
-  const profit = summary?.grossProfit || 0;
+  const profit = summary?.grossProfit;
+  const noCost = summary?.itemsWithoutCost || 0;
   const collected = summary?.duesCollected || 0;
   const splits = [
     { label: 'Cash', value: summary?.cashRevenue || 0 },
@@ -61,8 +62,9 @@ export function DayScreenRetail({
             <Text style={styles.total}>{INR(revenue)}</Text>
             <View style={styles.subRow}>
               <Text style={styles.sub}>{bills} {bills === 1 ? 'bill' : 'bills'}</Text>
-              <Text style={styles.profitChip}>profit {INR(profit)}</Text>
+              {profit !== undefined ? <Text style={styles.profitChip}>profit {INR(profit)}</Text> : null}
             </View>
+            {noCost ? <Text style={styles.sub}>{noCost === 1 ? '1 item has' : `${noCost} items have`} no buying price, so profit leaves {noCost === 1 ? 'it' : 'them'} out. Add {noCost === 1 ? 'it' : 'them'} in Month.</Text> : null}
           </View>
           <View style={styles.splitRow}>
             {splits.map((s) => (

@@ -45,6 +45,8 @@ The backend validates that the merchant owns the requested store on every reques
 ### Analytics & Sync
 - `GET /api/analytics/daily?date={YYYY-MM-DD}` — Daily sales summary, hourly peak, AOV, and top products.
 - `GET /api/analytics/week?date={YYYY-MM-DD}` — The Monday-to-Sunday week holding that date (owners and managers): daily sales, change against the week before, items up and down, busy hours, and findings.
+- `GET /api/analytics/month?month={YYYY-MM}` — One month (owners and managers): daily sales, change against the same days of the month before, and best sellers. Retail shops also get profit on items with a buying price, dues, and stock not sold for 30 days.
+- `PUT /api/retail/buying-price` — `{ id, loose, cost }`: what the shop pays for a pack (each) or a loose good (per kg). Owners and managers.
 - `POST /api/sync` — Reconciles offline-created cash transactions idempotently.
 
 ---

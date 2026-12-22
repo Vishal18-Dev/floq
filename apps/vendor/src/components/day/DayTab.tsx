@@ -5,19 +5,20 @@ import { useT } from '../../i18n';
 import { useAuthStore } from '../../store/useAuthStore';
 import { HapticFeedback } from '../../services/haptics';
 import { WeekScreen } from './WeekScreen';
+import { MonthScreen } from './MonthScreen';
 
-/** The Day tab: today's live screen, and the week for the people who run the shop. */
+/** The Day tab: today's live screen, and the week and month for the people who run the shop. */
 export function DayTab({ food, children }: { food: boolean; children: React.ReactNode }) {
   const { bi, localFont } = useT();
   const role = useAuthStore((x) => x.session?.role);
-  const [view, setView] = useState<'today' | 'week'>('today');
+  const [view, setView] = useState<'today' | 'week' | 'month'>('today');
 
   if (role !== 'OWNER' && role !== 'MANAGER') return <>{children}</>;
 
   return (
     <View style={s.screen}>
       <View style={s.seg} accessibilityRole="tablist">
-        {(['today', 'week'] as const).map((k) => {
+        {(['today', 'week', 'month'] as const).map((k) => {
           const on = view === k;
           const { primary, secondary } = bi(k);
           return (
@@ -29,15 +30,14 @@ export function DayTab({ food, children }: { food: boolean; children: React.Reac
               accessibilityState={{ selected: on }}
               onPress={() => { HapticFeedback.light(); setView(k); }}
             >
-              <Text style={[s.segText, on && s.segTextOn]}>
-                {primary}
-                {secondary ? <Text style={{ fontFamily: localFont() }}> · {secondary}</Text> : null}
-              </Text>
+              <Text style={[s.segText, on && s.segTextOn]}>{primary}</Text>
+              {/* Below, not beside: three names in two languages don't fit on a small phone. */}
+              {secondary ? <Text style={[s.segLocal, { fontFamily: localFont() }, on && s.segTextOn]} numberOfLines={1}>{secondary}</Text> : null}
             </TouchableOpacity>
           );
         })}
       </View>
-      <View style={s.fill}>{view === 'week' ? <WeekScreen food={food} /> : children}</View>
+      <View style={s.fill}>{view === 'week' ? <WeekScreen food={food} /> : view === 'month' ? <MonthScreen food={food} /> : children}</View>
     </View>
   );
 }
@@ -49,5 +49,6 @@ const s = StyleSheet.create({
   segBtn: { flex: 1, minHeight: 44, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   segOn: { backgroundColor: palette.ink },
   segText: { fontFamily: fonts.semibold, fontSize: 16, color: palette.ink },
+  segLocal: { fontSize: 14, color: palette.ink },
   segTextOn: { color: palette.onAccent },
 });

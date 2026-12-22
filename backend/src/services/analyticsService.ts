@@ -1,6 +1,7 @@
 import { query, queryOne } from '../db';
 import { businessDate, businessDayRange, businessHour } from '@floq/utils';
 import { DailySalesSummary, HourlyMetric, TopProductMetric } from '@floq/types';
+import { getProfit } from './profitService';
 
 export class AnalyticsService {
   public async getDailySummary(storeId: string, dateStr?: string): Promise<DailySalesSummary> {
@@ -62,17 +63,7 @@ export class AnalyticsService {
     );
     const creditRevenue = Number(creditRow?.credit_total || 0);
 
-    const profitRow = await queryOne(
-      `SELECT
-         COALESCE(SUM(oi.subtotal), 0) as sold,
-         COALESCE(SUM(COALESCE(oi.cost_snapshot, 0) * oi.quantity), 0) as cost
-       FROM order_items oi
-       JOIN orders o ON oi.order_id = o.id
-       WHERE o.store_id = $1 AND o.created_at >= $2 AND o.created_at <= $3
-         AND o.status != 'CANCELLED'`,
-      [storeId, startOfDay, endOfDay]
-    );
-    const grossProfit = Number(profitRow?.sold || 0) - Number(profitRow?.cost || 0);
+    const { profit, missing } = await getProfit(storeId, startOfDay, new Date(Date.parse(endOfDay) + 1).toISOString());
 
     const collectedRow = await queryOne(
       `SELECT COALESCE(SUM(-amount), 0) as collected
@@ -82,7 +73,10 @@ export class AnalyticsService {
     );
     const duesCollected = Number(collectedRow?.collected || 0);
 
-    // 3. Top Products
+    // 3. Top products. Shops that sell packs and loose goods rank by money, because
+    // grams and pieces can't be compared; food ranks by how many were sold.
+    const store = await queryOne('SELECT mode FROM stores WHERE id = $1', [storeId]);
+    const rankBy = store?.mode === 'RETAIL' ? 'revenue' : 'quantity';
     const topProductsRows = await query(
       `SELECT
          oi.product_id,
@@ -96,7 +90,7 @@ export class AnalyticsService {
          AND o.created_at <= $3
          AND o.status != 'CANCELLED'
        GROUP BY oi.product_id, oi.product_name_snapshot
-       ORDER BY quantity DESC
+       ORDER BY ${rankBy} DESC
        LIMIT 5`,
       [storeId, startOfDay, endOfDay]
     );
@@ -197,7 +191,8 @@ export class AnalyticsService {
       cashRevenue,
       otherRevenue,
       creditRevenue,
-      grossProfit,
+      grossProfit: profit ?? undefined,
+      itemsWithoutCost: missing.length,
       duesCollected,
       topProducts,
       peakHour,

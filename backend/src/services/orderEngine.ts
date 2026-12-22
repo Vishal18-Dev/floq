@@ -148,9 +148,8 @@ export class OrderEngine {
         basePrice = perKg; // per-kg reference price; subtotal is the rounded amount
         productName = (product.name as string).replace(' (loose)', '');
         itemSubtotal = Math.round((perKg * itemInput.quantity) / 1000);
-        // No per-gram cost in the model; assume a 30% margin on loose goods.
-        // ponytail: flat 30% loose margin; add a per-product cost field if it matters.
-        costSnapshot = Math.round(itemSubtotal * 0.7);
+        // Per kg, like the price.
+        costSnapshot = product.cost_per_kg != null ? Number(product.cost_per_kg) : null;
         stock = { kind: 'loose', productId: product.id, grams: itemInput.quantity };
       } else if (itemInput.productId) {
         const product = await queryOne('SELECT * FROM products WHERE id = $1 AND store_id = $2', [

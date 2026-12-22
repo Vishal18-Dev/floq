@@ -18,6 +18,8 @@ router.get('/', async (req: AuthenticatedRequest, res: Response, next) => {
       req.storeId,
     ]);
 
+    // What the shop pays its suppliers is for the people who run it.
+    const seesCosts = req.userRole === 'OWNER' || req.userRole === 'MANAGER';
     // Pack sizes for packed products, grouped by product.
     const packs = await query(
       'SELECT * FROM product_packs WHERE store_id = $1 ORDER BY sort_order ASC',
@@ -32,7 +34,7 @@ router.get('/', async (req: AuthenticatedRequest, res: Response, next) => {
         size: k.size,
         price: Number(k.price),
         wholesalePrice: k.wholesale_price != null ? Number(k.wholesale_price) : undefined,
-        costPrice: k.cost_price != null ? Number(k.cost_price) : undefined,
+        costPrice: seesCosts && k.cost_price != null ? Number(k.cost_price) : undefined,
         stock: Number(k.stock),
         caseQty: k.case_qty != null ? Number(k.case_qty) : undefined,
         dailyRate: Number(k.daily_rate),
@@ -60,6 +62,7 @@ router.get('/', async (req: AuthenticatedRequest, res: Response, next) => {
       isLoose: Boolean(p.is_loose),
       perKg: p.per_kg != null ? Number(p.per_kg) : undefined,
       stockGrams: p.stock_grams != null ? Number(p.stock_grams) : undefined,
+      costPerKg: seesCosts && p.cost_per_kg != null ? Number(p.cost_per_kg) : undefined,
       dailyGrams: p.daily_grams != null ? Number(p.daily_grams) : undefined,
       createdAt: new Date(p.created_at).toISOString(),
       updatedAt: new Date(p.updated_at).toISOString(),
