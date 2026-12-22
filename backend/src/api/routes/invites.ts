@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import { AcceptInviteSchema } from '@floq/validation';
 import { queryOne, transaction } from '../../db';
-import { authService } from '../../services/authService';
+import { authService, newUserId } from '../../services/authService';
 import { verifyFirebaseIdToken } from '../../services/firebaseAuth';
 
 const router = Router();
@@ -92,7 +92,7 @@ router.post('/:code/accept', async (req: Request, res: Response) => {
     }
 
     const now = new Date().toISOString();
-    const userId = `user_${cleanPhone}`;
+    const userId = await newUserId(cleanPhone);
     await transaction(async (client) => {
       await client.query(
         `INSERT INTO users (id, phone, name, role, merchant_id, store_ids_json, status, created_at, updated_at)

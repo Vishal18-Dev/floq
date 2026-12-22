@@ -54,18 +54,6 @@ h2{font-size:20px;line-height:26px;font-weight:700;margin:28px 0 10px}
 .in h1{font-size:32px;line-height:36px;margin:0 0 8px}
 .in p{margin:0 0 20px;color:var(--slate)}
 #gbtn{min-height:44px}
-@media (min-width:1080px){
-  .wrap{max-width:1200px;padding-inline:32px}
-  .nums{grid-template-columns:repeat(4,1fr)}
-  .cols{display:grid;grid-template-columns:1fr 1fr;gap:0 24px;align-items:start}
-  .call{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
-  .call .acts{margin:0}
-  .call>:first-child{flex:1 1 200px}
-  .call .ask{flex-basis:100%}
-  .find input{max-width:360px}
-  .btn{min-height:38px;padding:0 14px}
-  .btn:hover{border-color:var(--slate)}
-}
 table{width:100%;border-collapse:collapse;background:#fff;border-radius:18px;overflow:hidden}
 th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--mist);vertical-align:middle}
 tbody tr:last-child td{border-bottom:0}
@@ -75,7 +63,53 @@ th[aria-sort] button{color:var(--ink);font-weight:600}
 td.num{font-variant-numeric:tabular-nums}
 td .acts{margin:0;flex-wrap:nowrap;justify-content:flex-end}
 .nw{white-space:nowrap}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+.bar nav a{color:#CDD2D9;text-decoration:none;min-height:44px;padding:0 12px;display:flex;align-items:center;border-radius:12px}
+.bar nav a[aria-current]{color:var(--lime);font-weight:600}
+.bar{flex-wrap:wrap;column-gap:16px}
+.bar nav{order:3;width:100%;margin-inline:-12px}
+a.name,td a{color:inherit;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+td a:hover,a.name:hover{text-decoration-color:var(--ink)}
+.tag{display:inline-block;font-size:14px;line-height:20px;font-weight:600;padding:0 8px;border-radius:8px;background:var(--mist);color:var(--slate)}
+.head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px 16px;margin:28px 0 10px}
+.head h2,.head h1{margin:0}
+h1{font-size:28px;line-height:34px;margin:0}
+h3{font-size:17px;margin:0 0 10px}
+.back{display:inline-flex;align-items:center;min-height:44px;color:var(--slate);margin-top:12px}
+form{display:grid;gap:12px}
+label{display:grid;gap:4px;color:var(--slate)}
+label.tick{display:flex;gap:10px;align-items:center;min-height:44px;color:var(--ink)}
+label.tick input{width:20px;height:20px;accent-color:var(--ink)}
+form input:not([type=checkbox]),form select{min-height:44px;width:100%;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);padding:0 12px;font-size:16px}
+.line{padding:12px 0;border-top:1px solid var(--mist)}
+.line:first-of-type{border-top:0;padding-top:0}
+summary{cursor:pointer;padding:11px 0;font-weight:600;list-style-position:inside}
+details[open]>summary{margin-bottom:8px}
+.btn.bad{color:var(--bad)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stats div{background:#fff;border-radius:18px;padding:14px 16px;display:flex;flex-direction:column}
+.stats dt{color:var(--slate)}.stats dd{margin:0;font-size:26px;line-height:32px;font-weight:700;font-variant-numeric:tabular-nums}
+.stats small{font-size:15px;line-height:20px;font-weight:400;color:var(--slate);margin-top:2px}
+.scroll{overflow-x:auto;border-radius:18px;background:#fff}
+.scroll td,.scroll th{font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll td:not(:first-child),.scroll th:not(:first-child){text-align:right}
+.note{color:var(--slate);max-width:70ch}
 footer{padding:20px 0 max(32px,env(safe-area-inset-bottom));color:var(--slate);font-size:15px}
+@media (min-width:1080px){
+  .wrap{max-width:1200px;padding-inline:32px}
+  .nums{grid-template-columns:repeat(4,1fr)}
+  .bar nav{order:0;width:auto;margin:0 auto 0 8px}
+  .stats{grid-template-columns:repeat(3,1fr)}
+  .two{grid-template-columns:1fr 1fr}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:0 24px;align-items:start}
+  .call{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+  .call .acts{margin:0}
+  .call>:first-child{flex:1 1 200px}
+  .call .ask{flex-basis:100%}
+  .find input{max-width:360px}
+  .btn{min-height:38px;padding:0 14px}
+  .btn:hover{border-color:var(--slate)}
+}
 </style>
 </head>
 <body>
@@ -86,22 +120,29 @@ footer{padding:20px 0 max(32px,env(safe-area-inset-bottom));color:var(--slate);f
 </main>
 <div id="dash" hidden>
   <header class="top"><div class="wrap">
-    <div class="bar"><b>floq admin</b><button id="out">Sign out</button></div>
+    <div class="bar"><b>floq admin</b>
+      <nav aria-label="Pages"><a href="#today">Today</a><a href="#shops">Shops</a><a href="#metrics">Metrics</a></nav>
+      <button id="out">Sign out</button></div>
     <dl class="nums" id="nums"></dl>
   </div></header>
   <main class="wrap">
     <div id="msg" class="msg" role="status" hidden></div>
-    <div class="cols">
-      <section><h2 id="payh">Payments to approve</h2><div id="pay"></div></section>
-      <section><h2 id="callh">Needs a call today</h2><div id="calls"></div></section>
+    <div id="today" hidden>
+      <div class="cols">
+        <section><h2 id="payh">Payments to approve</h2><div id="pay"></div></section>
+        <section><h2 id="callh">Needs a call today</h2><div id="calls"></div></section>
+      </div>
+      <footer id="when"></footer>
     </div>
-    <h2>All shops</h2>
-    <div class="find">
-      <input id="q" type="search" placeholder="Name, city or phone" aria-label="Search shops">
-      <select id="f" aria-label="Show"><option value="">All</option><option value="paid">Paying</option><option value="trial">On trial</option><option value="expired">Ended</option></select>
+    <div id="shoplist" hidden>
+      <div class="head"><h2>All shops</h2><a class="btn" href="#new">Add a shop</a></div>
+      <div class="find">
+        <input id="q" type="search" placeholder="Name, city or phone" aria-label="Search shops">
+        <select id="f" aria-label="Show"><option value="">All</option><option value="paid">Paying</option><option value="trial">On trial</option><option value="expired">Ended</option><option value="test">Test shops</option></select>
+      </div>
+      <div id="shops"></div>
     </div>
-    <div id="shops"></div>
-    <footer id="when"></footer>
+    <div id="page" hidden></div>
   </main>
 </div>
 <script>
@@ -125,7 +166,8 @@ async function api(path, options = {}) {
     throw new Error('No connection. Check your internet and try again.');
   }
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(body.message || 'Something went wrong. Please try again.'), { status: res.status });
+  // A form error names the field that is wrong.
+  if (!res.ok) throw Object.assign(new Error(body.details?.[0]?.message || body.message || 'Something went wrong. Please try again.'), { status: res.status });
   return body;
 }
 
@@ -186,6 +228,8 @@ const COLS = {
 };
 let sort = { col: 'joined', dir: -1 };
 
+const shopLink = (s) => `<a class="name" href="#shop/${esc(encodeURIComponent(s.id))}">${esc(s.name)}</a>${s.isTest ? ' <span class="tag">Test</span>' : ''}`;
+
 function shopTable(list) {
   const by = COLS[sort.col].by;
   const rows = [...list].sort((a, b) => (by(a) < by(b) ? -1 : by(a) > by(b) ? 1 : 0) * sort.dir);
@@ -193,7 +237,7 @@ function shopTable(list) {
     const on = sort.col === k;
     return `<th scope="col"${on ? ` aria-sort="${sort.dir > 0 ? 'ascending' : 'descending'}"` : ''}><button data-sort="${k}">${c.label}${on ? (sort.dir > 0 ? ' ↑' : ' ↓') : ''}</button></th>`;
   }).join('')}<td></td></tr></thead><tbody>${rows.map((s) => `<tr>
-    <td><b>${esc(s.name)}</b><div class="sub">${[s.city, phoneText(s.phone)].filter(Boolean).map(esc).join(', ')}</div></td>
+    <td>${shopLink(s)}<div class="sub">${[s.city, phoneText(s.phone)].filter(Boolean).map(esc).join(', ')}</div></td>
     <td class="nw">${s.joinedAt ? date(s.joinedAt) : 'Not recorded'}</td>
     <td>${esc(planText(s))}</td><td class="num">${s.billsThisWeek}</td>
     <td class="nw">${s.lastOpenedAt ? time(s.lastOpenedAt) : 'Not recorded'}</td>
@@ -203,10 +247,10 @@ function shopTable(list) {
 function drawShops() {
   const q = $('q').value.trim().toLowerCase();
   const f = $('f').value;
-  const list = data.shops.filter((s) => (!f || (f === 'paid' ? s.paid : s.status === f)) && (!q || [s.name, s.city].join(' ').toLowerCase().includes(q) || String(s.phone || '').includes(q.replace(/\s/g, ''))));
+  const list = data.shops.filter((s) => (!f || (f === 'paid' ? s.paid : f === 'test' ? s.isTest : s.status === f)) && (!q || [s.name, s.city].join(' ').toLowerCase().includes(q) || String(s.phone || '').includes(q.replace(/\s/g, ''))));
   const none = `<p class="empty">${data.shops.length ? 'No shop matches.' : 'No shops yet.'}</p>`;
   $('shops').innerHTML = !list.length ? none : WIDE.matches ? shopTable(list) : list.map((s) => `<article class="card">
-    <div class="name">${esc(s.name)}</div>
+    ${shopLink(s)}
     <div class="sub">${[s.city, phoneText(s.phone)].filter(Boolean).map(esc).join(', ')}</div>
     <dl class="facts"><dt>Plan</dt><dd>${esc(planText(s))}</dd>
     <dt>Bills in 7 days</dt><dd>${s.billsThisWeek}</dd>
@@ -216,6 +260,7 @@ function drawShops() {
 
 function draw() {
   const n = data.numbers;
+  const shop = new Map(data.shops.map((s) => [s.id, s]));
   $('nums').innerHTML = [
     ['Made a bill in 7 days', `${n.activeShops} <small>of ${n.totalShops}</small>`],
     ['New in 7 days', n.newThisWeek],
@@ -225,16 +270,15 @@ function draw() {
   document.title = (data.pending.length ? `(${data.pending.length}) ` : '') + 'floq admin';
   $('payh').textContent = 'Payments to approve' + (data.pending.length ? ` (${data.pending.length})` : '');
   $('pay').innerHTML = data.pending.map((p) => `<article class="card">
-    <div class="row"><span class="name">${esc(p.shopName)}</span><span class="amt">${inr(p.amount)}</span></div>
+    <div class="row"><span>${shopLink({ id: p.storeId, name: p.shopName, isTest: shop.get(p.storeId)?.isTest })}</span><span class="amt">${inr(p.amount)}</span></div>
     <div class="sub">${p.plan === 'annual' ? 'Yearly' : 'Monthly'} plan, ${time(p.submittedAt)}</div>
     <div>${p.upiReference ? 'UPI reference ' + esc(p.upiReference) : 'No UPI reference given'}</div>
     ${p.sameShop > 1 ? `<div class="warn">This shop sent ${p.sameShop} requests. Approve only what you received.</div>` : ''}
     ${buttons(p.id, p.shopName, p.amount)}</article>`).join('') || '<p class="empty">Nothing waiting.</p>';
-  const shop = new Map(data.shops.map((s) => [s.id, s]));
   $('callh').textContent = 'Needs a call today' + (data.calls.length ? ` (${data.calls.length})` : '');
   $('calls').innerHTML = data.calls.map((c) => {
     const s = shop.get(c.shopId);
-    return `<article class="card call"><div><div class="name">${esc(s.name)}</div><div>${esc(WHY[c.reason](c, s))}</div><div class="sub">${phoneText(s.phone)}</div></div>
+    return `<article class="card call"><div>${shopLink(s)}<div>${esc(WHY[c.reason](c, s))}</div><div class="sub">${phoneText(s.phone)}</div></div>
       <div class="acts">${contact(s.name, s.phone)}</div>${c.paymentId ? `<div class="ask">${buttons(c.paymentId, s.name, c.amount, true)}</div>` : ''}</article>`;
   }).join('') || '<p class="empty">Nobody needs a call.</p>';
   drawShops();
@@ -255,6 +299,7 @@ async function load() {
     $('signin').hidden = true;
     $('dash').hidden = false;
     draw();
+    if (!shown) show();
   } catch (e) {
     if (e.status === 401) return showSignIn();
     if (data) {
@@ -269,9 +314,194 @@ async function load() {
   }
 }
 
+// ---- Pages: #today, #shops, #metrics, #new, #shop/<id>
+let shown = '';
+async function show() {
+  if (!data) return;
+  const [name, id] = (location.hash.slice(1) || 'today').split('/');
+  shown = ['shops', 'metrics', 'new', 'shop'].includes(name) ? name : 'today';
+  const here = shown;
+  $('nums').hidden = shown !== 'today';
+  $('today').hidden = shown !== 'today';
+  $('shoplist').hidden = shown !== 'shops';
+  $('page').hidden = shown === 'today' || shown === 'shops';
+  document.querySelectorAll('nav a').forEach((a) => {
+    const on = a.hash === '#' + (shown === 'new' || shown === 'shop' ? 'shops' : shown);
+    on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
+  });
+  scrollTo(0, 0);
+  if ($('page').hidden) return load();
+  if (shown === 'new') { $('page').innerHTML = newShopPage(); return; }
+  $('page').innerHTML = '<p class="empty" style="margin-top:28px">Loading…</p>';
+  const from = location.hash;
+  try {
+    const got = await api(here === 'metrics' ? '/metrics' : '/shops/' + encodeURIComponent(decodeURIComponent(id || '')));
+    if (location.hash !== from) return; // moved on while it loaded
+    if (here === 'metrics') { metrics = got; $('page').innerHTML = metricsPage(got); } else { $('page').innerHTML = shopPage(got); }
+  } catch (e) {
+    if (e.status === 401) return showSignIn();
+    if (location.hash === from) $('page').innerHTML = `<a class="back" href="#shops">Back to shops</a><p>${esc(e.message)}</p>`;
+  }
+}
+
+const field = (label, name, value = '', extra = '') => `<label>${label}<input name="${name}" value="${esc(value)}" ${extra}></label>`;
+const pick = (label, name, value, options) => `<label>${label}<select name="${name}">${options.map(([v, t]) => `<option value="${v}"${v === value ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
+const tick = (label, name, on) => `<label class="tick"><input type="checkbox" name="${name}"${on ? ' checked' : ''}>${label}</label>`;
+const PHONE = 'type="tel" inputmode="tel" autocomplete="off" required';
+const PIN = 'inputmode="numeric" autocomplete="off" pattern="[0-9]{4,6}" title="4 to 6 digits"';
+const ROLES = [['STAFF', 'Staff'], ['MANAGER', 'Manager']];
+const TEST = 'Test shop, leave out of all numbers';
+
+function newShopPage() {
+  return `<a class="back" href="#shops">Back to shops</a><div class="head" style="margin-top:0"><h1>Add a shop</h1></div>
+    <form class="card two" data-send="POST /shops" data-then="open" data-ok="Shop added.">
+      ${field('Shop name', 'storeName', '', 'required maxlength="80"')}${field("Owner's name", 'ownerName', '', 'required maxlength="60"')}
+      ${field("Owner's mobile number", 'phone', '', PHONE)}${field('PIN to log in with', 'pin', '', PIN + ' required')}
+      ${pick('Kind of shop', 'mode', 'FOOD', [['FOOD', 'Food counter'], ['RETAIL', 'Retail']])}${field('City', 'city', '', 'maxlength="60"')}
+      ${tick(TEST, 'isTest', false)}
+      <div class="acts" style="margin:0"><button class="btn go">Add shop</button></div>
+    </form>
+    <p class="note">The owner logs in with this number and PIN, then adds their items. Their free trial starts when they first open floq.</p>`;
+}
+
+const ROLE = { OWNER: 'Owner', MANAGER: 'Manager', STAFF: 'Staff' };
+const PAID = { pending: 'Waiting for approval', verified: 'Approved', rejected: 'Not received' };
+
+function personRow(p) {
+  const send = `/people/${encodeURIComponent(p.id)}`;
+  return `<div class="line"><b>${esc(p.name)}</b>${p.blocked ? ' <span class="tag">Blocked</span>' : ''}
+    <div class="sub">${ROLE[p.role] || esc(p.role)}, ${phoneText(p.phone)}</div>
+    <div class="sub">${p.lastActiveAt ? 'Last opened ' + time(p.lastActiveAt) : 'Not seen yet'}</div>
+    <details><summary>Edit</summary>
+      <form class="two" data-send="PATCH ${esc(send)}" data-ok="Saved.">
+        ${field('Name', 'name', p.name, 'required maxlength="60"')}${field('Mobile number', 'phone', p.phone, PHONE)}
+        ${p.role === 'OWNER' ? '' : pick('Role', 'role', p.role, ROLES)}${field('New PIN, if they forgot it', 'pin', '', PIN)}
+        <div class="acts" style="margin:0"><button class="btn go">Save</button></div>
+      </form>
+      <div class="acts">
+        <button class="btn" data-call="PATCH ${esc(send)}" data-body='{"blocked":${!p.blocked}}' data-ok="${p.blocked ? 'Unblocked.' : 'Blocked. They are logged out.'}"${p.blocked ? '' : ` data-sure="Yes, block"`}>${p.blocked ? 'Unblock' : 'Block login'}</button>
+        ${p.role === 'OWNER' ? '' : `<button class="btn bad" data-call="DELETE ${esc(send)}" data-ok="Removed." data-sure="Yes, remove">Remove</button>`}
+      </div>
+    </details></div>`;
+}
+
+function shopPage(s) {
+  const at = `/shops/${encodeURIComponent(s.id)}`;
+  const sub = s.subscription;
+  const plan = !sub ? 'Not opened yet. The free trial starts when they first open floq.'
+    : sub.status === 'expired' ? `${sub.plan ? 'Plan' : 'Free trial'} ended ${date(sub.endsAt)}`
+    : `${sub.status === 'trial' ? 'Free trial' : sub.plan === 'annual' ? 'Yearly plan' : sub.plan ? 'Monthly plan' : 'Active without a payment'}, ${days(sub.daysLeft)} left (until ${date(sub.endsAt)})`;
+  return `<a class="back" href="#shops">Back to shops</a>
+    <div class="head" style="margin-top:0"><h1>${esc(s.name)}${s.isTest ? ' <span class="tag">Test</span>' : ''}</h1><div class="acts" style="margin:0">${contact(s.name, s.phone)}</div></div>
+    <p class="sub" style="margin:0 0 14px">${s.mode === 'RETAIL' ? 'Retail' : 'Food counter'}, joined ${date(s.joinedAt)}</p>
+    <div class="cols"><section>
+      <div class="card"><h3>Plan</h3><p style="margin:0 0 12px">${plan}</p>
+        <form style="display:flex;align-items:end" data-send="POST ${esc(at)}/free-days" data-ok="Free days added.">
+          ${field('Free days to add', 'days', 7, 'type="number" min="1" max="365" required')}<button class="btn">Add days</button></form></div>
+      <div class="card"><h3>Shop details</h3>
+        <form class="two" data-send="PATCH ${esc(at)}" data-ok="Saved.">
+          ${field('Shop name', 'name', s.name, 'required maxlength="80"')}${field('City', 'city', s.city, 'maxlength="60"')}
+          ${field('Phone on bills', 'phone', s.phone, 'type="tel" inputmode="tel" autocomplete="off"')}${field('Address', 'address', s.address, 'maxlength="200"')}
+          ${tick(TEST, 'isTest', s.isTest)}
+          <div class="acts" style="margin:0"><button class="btn go">Save</button></div></form></div>
+      <div class="card"><h3>Payments</h3>${s.payments.map((p) => `<div class="line row"><span>${p.plan === 'annual' ? 'Yearly' : 'Monthly'}, ${date(p.submittedAt)}<br><span class="sub">${PAID[p.status] || esc(p.status)}</span></span><b>${inr(p.amount)}</b></div>`).join('') || '<p class="empty">No payments yet.</p>'}</div>
+    </section><section>
+      <div class="card"><h3>People</h3>${s.people.map(personRow).join('')}
+        <details class="line"><summary>Add a person</summary>
+          <form class="two" data-send="POST ${esc(at)}/people" data-ok="Added. They can log in now.">
+            ${field('Name', 'name', '', 'required maxlength="60"')}${field('Mobile number', 'phone', '', PHONE)}
+            ${pick('Role', 'role', 'STAFF', ROLES)}${field('PIN', 'pin', '', PIN + ' required')}
+            <div class="acts" style="margin:0"><button class="btn go">Add person</button></div></form></details></div>
+      <div class="card"><details><summary>Delete this shop</summary>
+        <p style="margin-top:0">This deletes the shop, its bills, items, dues and every login. It can't be undone. To stop someone using floq for now, block their login instead.</p>
+        <form data-send="DELETE ${esc(at)}" data-then="list" data-ok="Shop deleted.">
+          ${field(`Type ${esc(s.name)} to confirm`, 'confirm', '', 'required autocomplete="off"')}
+          <div><button class="btn bad">Delete for good</button></div></form></details></div>
+    </section></div>`;
+}
+
+let metrics = null;
+const monthName = (m) => new Date(m + '-15T00:00:00Z').toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
+const percent = (s) => (s.of ? Math.round((s.part / s.of) * 100) + '%' : 'No data yet');
+const MONTH_COLS = [
+  ['New shops', 'newShops'], ['Active shops', 'activeShops'], ['Paying at end', 'payingShops'], ['Stopped paying', 'stoppedPaying'],
+  ['Monthly revenue', 'mrr', 1], ['Collected', 'collected', 1], ['Bills', 'bills'], ['Sales billed', 'sales', 1],
+];
+
+function metricsPage(m) {
+  const stat = (k, v, why) => `<div><dt>${k}</dt><dd>${v}</dd><small>${why}</small></div>`;
+  const r = m.revenue;
+  const u = m.usage;
+  const width = Math.max(0, ...m.cohorts.map((c) => c.active.length));
+  return `<div class="head"><h1>Metrics</h1><button class="btn" data-csv>Download CSV</button></div>
+    <p class="note" style="margin:0">As of ${time(m.asOf)}. ${m.testShops ? `Leaves out ${m.testShops} test ${m.testShops === 1 ? 'shop' : 'shops'}.` : 'No shop is marked as a test, so any test shop you have is counted here. Open it and tick "Test shop".'}</p>
+    <h2>Revenue</h2><dl class="stats" style="margin:0">
+      ${stat('Monthly recurring revenue (MRR)', inr(r.mrr), 'Yearly plans count as a twelfth')}
+      ${stat('Yearly run rate (ARR)', inr(Math.round(r.arr)), 'MRR times 12')}
+      ${stat('Paying shops', r.payingShops, 'Inside a paid period now')}
+      ${stat('Revenue per paying shop', r.perPayingShop === null ? 'No data yet' : inr(r.perPayingShop), 'Per month (ARPU)')}
+      ${stat('Trial to paid', percent(r.trialToPaid), `${r.trialToPaid.part} of ${r.trialToPaid.of} shops whose trial is over`)}
+      ${stat('Collected so far', inr(r.collectedTotal), 'All approved payments')}</dl>
+    <h2>Shops and usage</h2><dl class="stats" style="margin:0">
+      ${stat('Shops', u.shops, u.deletedShops ? `${u.deletedShops} more joined and were deleted` : 'Signed up and not deleted')}
+      ${stat('Active this week', u.activeWeek, 'Made a bill in the last 7 days')}
+      ${stat('Active this month', u.activeMonth, 'Made a bill in the last 30 days')}
+      ${stat('Still billing after 30 days', percent(u.stillBilling30), `${u.stillBilling30.part} of ${u.stillBilling30.of} shops older than 30 days billed this week`)}
+      ${stat('Bills a day', Math.round(u.billsPerDay * 10) / 10, 'Average over the last 7 days, all shops')}
+      ${stat('Sales billed in 30 days', inr(u.sales30), u.averageBill === null ? 'All shops together' : `All shops together, ${inr(u.averageBill)} a bill`)}</dl>
+    <h2>Month by month</h2>
+    <div class="scroll" tabindex="0" role="region" aria-label="Month by month"><table><thead><tr><th scope="col">Month</th>${MONTH_COLS.map((c) => `<th scope="col">${c[0]}</th>`).join('')}</tr></thead>
+      <tbody>${[...m.months].reverse().map((x, i) => `<tr><td>${monthName(x.month)}${i ? '' : ' so far'}</td>${MONTH_COLS.map(([, k, money]) => `<td>${money ? inr(x[k]) : x[k].toLocaleString('en-IN')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <h2>Do shops stay?</h2>
+    ${m.cohorts.length ? `<div class="scroll" tabindex="0" role="region" aria-label="Shops that stay"><table><thead><tr><th scope="col">Joined in</th><th scope="col">Shops</th>${Array.from({ length: width }, (_, i) => `<th scope="col">${i ? `${i} ${i === 1 ? 'month' : 'months'} later` : 'Same month'}</th>`).join('')}</tr></thead>
+      <tbody>${m.cohorts.map((c) => `<tr><td>${monthName(c.month)}</td><td>${c.shops}</td>${Array.from({ length: width }, (_, i) => `<td>${i < c.active.length ? percent({ part: c.active[i], of: c.shops }) : ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="note">Share of each month's new shops that made a bill in that month. The current month is not over yet.</p>` : '<p class="empty">No shops yet.</p>'}
+    <footer></footer>`;
+}
+
+function downloadCsv() {
+  const rows = [['Month', ...MONTH_COLS.map((c) => c[0] + (c[2] ? ' (INR)' : ''))], ...metrics.months.map((x) => [x.month, ...MONTH_COLS.map((c) => x[c[1]])])];
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([rows.map((r) => r.join(',')).join('\n')], { type: 'text/csv' }));
+  a.download = `floq-metrics-${metrics.asOf.slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+/** Send a change, say how it went, then show the page as it is now. */
+async function change(target, body, ok, then) {
+  if (busy) return false;
+  busy = true;
+  const [method, path] = target.split(' ');
+  try {
+    const res = await api(path, { method, body: JSON.stringify(body || {}) });
+    await load(); // names and test marks feed the other pages
+    if (then) history.pushState(null, '', then === 'open' ? '#shop/' + encodeURIComponent(res.id) : '#shops');
+    await show();
+    say(ok);
+  } catch (e) {
+    if (e.status === 401) showSignIn(); else say(e.message, true);
+  }
+  busy = false;
+}
+
+document.addEventListener('submit', (ev) => {
+  const f = ev.target;
+  if (!f.dataset.send) return;
+  ev.preventDefault();
+  const body = {};
+  for (const el of f.elements) {
+    if (!el.name || (el.name === 'pin' && !el.value)) continue; // an empty PIN means keep it
+    body[el.name] = el.type === 'checkbox' ? el.checked : el.value.trim();
+  }
+  change(f.dataset.send, body, f.dataset.ok, f.dataset.then);
+});
+addEventListener('hashchange', () => { say(''); ask = null; show(); });
+
 let googleReady = false;
 async function showSignIn() {
   data = null;
+  shown = '';
   $('dash').hidden = true;
   $('signin').hidden = false;
   if (googleReady) return;
@@ -312,6 +542,13 @@ document.addEventListener('click', async (ev) => {
     drawShops();
     return document.querySelector(`[data-sort=${col}]`).focus();
   }
+  if (ev.target.closest('[data-csv]')) return downloadCsv();
+  const c = ev.target.closest('[data-call]');
+  if (c) {
+    // The first tap asks, the second does it.
+    if (c.dataset.sure) { c.textContent = c.dataset.sure; delete c.dataset.sure; return; }
+    return change(c.dataset.call, JSON.parse(c.dataset.body || '{}'), c.dataset.ok);
+  }
   const b = ev.target.closest('[data-do]');
   if (!b || busy) return;
   const act = b.dataset.do;
@@ -337,7 +574,7 @@ $('out').addEventListener('click', async () => {
   try { await api('/session', { method: 'DELETE' }); showSignIn(); } catch (e) { say(e.message, true); }
 });
 // Fresh whenever you look: on coming back to the page, and once a minute while it's open.
-const refresh = () => { if (data && !document.hidden && !ask && !busy) load(); };
+const refresh = () => { if (data && (shown === 'today' || shown === 'shops') && !document.hidden && !ask && !busy) load(); };
 document.addEventListener('visibilitychange', refresh);
 setInterval(refresh, 60000);
 load();

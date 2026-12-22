@@ -2,7 +2,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import crypto from 'crypto';
 import { SelfSignupSchema } from '@floq/validation';
 import { transaction, queryOne } from '../../db';
-import { hashPin, authService } from '../../services/authService';
+import { hashPin, newUserId, authService } from '../../services/authService';
 import { verifyFirebaseIdToken } from '../../services/firebaseAuth';
 import { uniqueSlug } from '../../services/storeProfile';
 
@@ -48,7 +48,7 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
     const slug = await uniqueSlug(input.storeName, `store-${cleanPhone}`);
     const merchantId = `merchant_${slug.replace(/-/g, '_')}_${cleanPhone.slice(-4)}`;
     const storeId = `store_${slug.replace(/-/g, '_')}_${cleanPhone.slice(-4)}`;
-    const userId = `user_${cleanPhone}`;
+    const userId = await newUserId(cleanPhone);
 
     await transaction(async (client) => {
       await client.query(

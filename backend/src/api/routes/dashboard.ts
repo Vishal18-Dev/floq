@@ -4,6 +4,8 @@ import { HttpError } from '../middleware/errorHandler';
 import { auditLogger } from '../../services/auditLogger';
 import { endSession, requireDashboardUser, startSession, verifyGoogleSignIn } from '../../services/dashboardAuth';
 import { getDashboard } from '../../services/dashboardService';
+import { getMetrics } from '../../services/metricsService';
+import * as shopAdmin from '../../services/shopAdmin';
 import { subscriptionService } from '../../services/subscriptionService';
 
 const router = Router();
@@ -63,5 +65,27 @@ const decide = (action: 'approve' | 'reject') => async (req: Request, res: Respo
 };
 router.post('/payments/:id/approve', decide('approve'));
 router.post('/payments/:id/reject', decide('reject'));
+
+/** Run `action` and answer with what it returns, or a plain success. */
+const run = (action: (req: Request) => Promise<object | void>) => async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json((await action(req)) || { success: true });
+  } catch (err) {
+    next(err);
+  }
+};
+
+router.get('/metrics', run(() => getMetrics()));
+
+// Shops and their logins.
+router.post('/shops', run(async (req) => ({ id: await shopAdmin.createShop(req.body) })));
+router.get('/shops/:id', run((req) => shopAdmin.getShop(req.params.id)));
+router.patch('/shops/:id', run((req) => shopAdmin.updateShop(req.params.id, req.body)));
+router.delete('/shops/:id', run((req) => shopAdmin.deleteShop(req.params.id, req.body?.confirm)));
+router.post('/shops/:id/free-days', run(async (req) => ({ endsAt: await shopAdmin.giveFreeDays(req.params.id, req.body) })));
+router.post('/shops/:id/people', run((req) => shopAdmin.addPerson(req.params.id, req.body)));
+router.patch('/people/:id', run((req) => shopAdmin.updatePerson(req.params.id, req.body)));
+router.delete('/people/:id', run((req) => shopAdmin.removePerson(req.params.id)));
 
 export default router;
