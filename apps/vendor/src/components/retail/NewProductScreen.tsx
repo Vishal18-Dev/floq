@@ -29,6 +29,7 @@ export function NewProductScreen({
   const [stock, setStock] = useState('');
   // Loose fields
   const [perKg, setPerKg] = useState('');
+  const [costKg, setCostKg] = useState('');
   const [stockKg, setStockKg] = useState('');
 
   const ready = name.trim() && catId && (loose ? perKg : size && price);
@@ -45,6 +46,7 @@ export function NewProductScreen({
         perKg: loose ? Number(perKg) : undefined,
         stockGrams: loose ? Math.round((Number(stockKg) || 0) * 1000) : undefined,
         dailyGrams: undefined,
+        costPerKg: loose && costKg ? Number(costKg) : undefined,
         pack: loose
           ? undefined
           : {
@@ -106,14 +108,17 @@ export function NewProductScreen({
               <Field label="Wholesale ₹" value={wholesale} onChange={setWholesale} numeric half />
             </View>
             <View style={styles.row2}>
-              <Field label="Cost ₹" value={cost} onChange={setCost} numeric half />
+              <Field label="Buying price ₹" value={cost} onChange={setCost} numeric half />
               <Field label="Case size" value={caseQty} onChange={setCaseQty} numeric half />
             </View>
             <Field label="In stock now (units)" value={stock} onChange={setStock} numeric />
           </>
         ) : (
           <>
-            <Field label="Price per kg ₹" value={perKg} onChange={setPerKg} numeric />
+            <View style={styles.row2}>
+              <Field label="Price per kg ₹" value={perKg} onChange={setPerKg} numeric half />
+              <Field label="Buying price per kg ₹" value={costKg} onChange={setCostKg} numeric half />
+            </View>
             <Field label="In stock now (kg)" value={stockKg} onChange={setStockKg} numeric />
           </>
         )}

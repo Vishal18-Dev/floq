@@ -100,8 +100,8 @@ router.post('/products', requireRole('OWNER', 'MANAGER'), async (req: Authentica
     const now = new Date().toISOString();
     const isLoose = !!b.isLoose;
     await query(
-      `INSERT INTO products (id, store_id, category_id, name, name_local, price, is_available, sort_order, station, is_loose, per_kg, stock_grams, daily_grams, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, true, 0, 'PACKAGED', $7, $8, $9, $10, $11, $11)`,
+      `INSERT INTO products (id, store_id, category_id, name, name_local, price, is_available, sort_order, station, is_loose, per_kg, stock_grams, daily_grams, cost_per_kg, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, true, 0, 'PACKAGED', $7, $8, $9, $10, $11, $12, $12)`,
       [
         id, req.storeId, b.categoryId, b.name, b.nameLocal || null,
         isLoose ? Number(b.perKg) || 0 : 0,
@@ -109,6 +109,7 @@ router.post('/products', requireRole('OWNER', 'MANAGER'), async (req: Authentica
         isLoose ? Number(b.perKg) || 0 : null,
         isLoose ? Number(b.stockGrams) || 0 : null,
         isLoose ? Number(b.dailyGrams) || 0 : null,
+        isLoose ? Number(b.costPerKg) || null : null,
         now,
       ]
     );
@@ -171,6 +172,27 @@ router.patch('/packs/:id', requireRole('OWNER', 'MANAGER'), async (req: Authenti
     }
     const k = await queryOne('SELECT price, wholesale_price FROM product_packs WHERE id = $1', [req.params.id]);
     res.json({ pack: { id: req.params.id, price: Number(k.price), wholesalePrice: k.wholesale_price != null ? Number(k.wholesale_price) : undefined } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PUT /api/retail/buying-price - what the shop pays for a pack (each) or a loose good (per kg).
+router.put('/buying-price', requireRole('OWNER', 'MANAGER'), async (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    const { id, loose, cost } = req.body || {};
+    if (typeof id !== 'string' || typeof cost !== 'number' || !(cost > 0 && cost < 10000000)) {
+      res.status(400).json({ error: 'Enter a buying price above 0' });
+      return;
+    }
+    const changes = loose
+      ? await execute('UPDATE products SET cost_per_kg = $1, updated_at = $2 WHERE id = $3 AND store_id = $4 AND is_loose = true', [cost, new Date().toISOString(), id, req.storeId])
+      : await execute('UPDATE product_packs SET cost_price = $1 WHERE id = $2 AND store_id = $3', [cost, id, req.storeId]);
+    if (changes === 0) {
+      res.status(404).json({ error: 'Item not found' });
+      return;
+    }
+    res.json({ success: true });
   } catch (err) {
     next(err);
   }

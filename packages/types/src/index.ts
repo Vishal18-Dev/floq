@@ -161,6 +161,8 @@ export interface Product {
   isLoose?: boolean;
   /** Loose price per kg. */
   perKg?: number;
+  /** Loose buying price per kg. */
+  costPerKg?: number;
   /** Loose stock in grams. */
   stockGrams?: number;
   /** Loose average sold per day, in grams. */
@@ -451,8 +453,10 @@ export interface DailySalesSummary {
   otherRevenue: number;
   /** Retail: revenue booked on credit today (sales + shop invoices on account). */
   creditRevenue?: number;
-  /** Retail: gross profit today from snapshotted line costs. */
+  /** Retail: profit today on items with a buying price. Empty when none sold has one. */
   grossProfit?: number;
+  /** Retail: items sold today that profit leaves out, because they have no buying price. */
+  itemsWithoutCost?: number;
   /** Retail: money collected against the dues ledger today. */
   duesCollected?: number;
   topProducts: TopProductMetric[];
@@ -460,6 +464,44 @@ export interface DailySalesSummary {
   hourlyDistribution: HourlyMetric[];
   averagePreparationMinutes: number;
   delayedOrdersCount: number;
+}
+
+/** An item sold without a buying price. `id` is the pack, or the product for loose goods. */
+export interface MissingCost {
+  id: string;
+  name: string;
+  loose: boolean;
+  sold: number;
+}
+
+/** Stock nobody bought for 30 days. `stock` is grams for loose goods. */
+export interface SlowItem {
+  id: string;
+  name: string;
+  loose: boolean;
+  stock: number;
+  /** At the buying price; null when it isn't known. */
+  value: number | null;
+}
+
+export interface MonthSummary {
+  /** YYYY-MM */
+  month: string;
+  start: string;
+  end: string;
+  current: boolean;
+  hasEarlier: boolean;
+  revenue: number;
+  orders: number;
+  /** Every day of the month, including the ones still to come. */
+  days: { businessDate: string; revenue: number }[];
+  /** The month before, up to the same day and time while this month runs. */
+  previous: { revenue: number; orders: number; end: string } | null;
+  top: TopProductMetric[];
+  /** Retail only, like dues and slow. */
+  profit?: { profit: number | null; onSales: number; missing: MissingCost[] };
+  dues?: { given: number; collected: number; owedNow: number };
+  slow?: { count: number; value: number; items: SlowItem[] };
 }
 
 /** One day of the Week view. */
