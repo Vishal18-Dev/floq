@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { useAuthStore } from '../../store/useAuthStore';
+import { canManage } from '../../services/team';
 import { Product, Category, StoreSettings, CreditCustomer, Order } from '@floq/types';
 import { palette, fonts } from '../../theme';
 import { RetailCharge } from '../../services/retail';
@@ -22,21 +24,25 @@ export function RetailSellScreen(props: {
   estimate?: { id: string; cart: Record<string, number> } | null;
   onEstimateUsed?: () => void;
 }) {
-  const [mode, setMode] = useState<Mode>('walkin');
+  const manager = useAuthStore((s) => canManage(s.session?.role));
+  const [picked, setMode] = useState<Mode>('walkin');
+  const mode = manager ? picked : 'walkin'; // shop orders are a manager's job
   useEffect(() => { if (props.estimate) setMode('walkin'); }, [props.estimate]);
 
   return (
     <View style={styles.wrap}>
-      <View style={styles.toggle}>
-        {(['walkin', 'shop'] as Mode[]).map((m) => {
-          const on = mode === m;
-          return (
-            <TouchableOpacity key={m} style={[styles.seg, on && styles.segOn]} onPress={() => setMode(m)} activeOpacity={0.8}>
-              <Text style={[styles.segText, on && styles.segTextOn]}>{m === 'walkin' ? 'Walk-in' : 'Shop order'}</Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+      {manager ? (
+        <View style={styles.toggle}>
+          {(['walkin', 'shop'] as Mode[]).map((m) => {
+            const on = mode === m;
+            return (
+              <TouchableOpacity key={m} style={[styles.seg, on && styles.segOn]} onPress={() => setMode(m)} activeOpacity={0.8}>
+                <Text style={[styles.segText, on && styles.segTextOn]}>{m === 'walkin' ? 'Walk-in' : 'Shop order'}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      ) : null}
 
       {mode === 'walkin' ? (
         <CounterBill

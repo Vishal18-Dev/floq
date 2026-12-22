@@ -417,6 +417,9 @@ export const CreateInviteSchema = z.object({
 });
 export type CreateInviteInput = z.input<typeof CreateInviteSchema>;
 
+// Owner changes what someone on the team can do.
+export const UpdateMemberSchema = z.object({ role: z.enum(['MANAGER', 'STAFF']) });
+
 // Invitee accepts an invite: verified by OTP for the invited number.
 export const AcceptInviteSchema = z.object({
   idToken: z.string().min(1, 'OTP token is required').max(4096), // Firebase ID tokens are ~1KB; str() caps at 500

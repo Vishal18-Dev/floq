@@ -85,6 +85,12 @@ export class NativeStorageService {
     return `#${letter}-${data.seq}`;
   }
 
+  /** Forget the shop on this phone (logged out or removed). Sales that were
+   *  never sent stay queued: they belong to that shop and only sync back to it. */
+  public static async clearShop(): Promise<void> {
+    await AsyncStorage.multiRemove([KEYS.STORE, KEYS.PRODUCTS, KEYS.CATEGORIES, KEYS.SETTINGS, KEYS.CACHED_ORDERS]);
+  }
+
   // Pending Sync Queue
   public static async enqueuePendingOrder(order: Order, payment?: any): Promise<void> {
     const current = await this.getPendingSyncItems();
@@ -102,6 +108,11 @@ export class NativeStorageService {
   public static async getPendingSyncItems(): Promise<PendingSyncItem[]> {
     const raw = await AsyncStorage.getItem(KEYS.PENDING_SYNC);
     return raw ? JSON.parse(raw) : [];
+  }
+
+  /** Unsent sales of one shop. A phone that changed shops may still hold another's. */
+  public static async getPendingFor(storeId: string): Promise<PendingSyncItem[]> {
+    return (await this.getPendingSyncItems()).filter((i) => (i.storeId || i.order?.storeId) === storeId);
   }
 
   public static async removeSyncedOrders(syncedIds: string[]): Promise<void> {

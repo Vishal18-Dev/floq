@@ -6,7 +6,7 @@ import { createServer } from '../src/server';
 import { seedDatabase } from '../src/db/seed';
 import { query } from '../src/db';
 import { busyHours, getWeek, quietHours, weekStart, weekday } from '../src/services/weekService';
-import { getTestAuthHeader } from './helpers';
+import { getTestAuthHeader, getTeamAuthHeader } from './helpers';
 
 const S1 = 'store_sharma_01';
 const S2 = 'store_chaipoint_02';
@@ -151,7 +151,7 @@ describe('the owner\'s week', () => {
     await get(owner, '?date=yesterday').expect(400);
     await get(owner, '?date=2026-13-45').expect(400);
     await get({}).expect(401);
-    await get(getTestAuthHeader('merchant_sharma_01', S1, 'MANAGER')).expect(200);
-    await get(getTestAuthHeader('merchant_sharma_01', S1, 'STAFF')).expect(403);
+    await get(await getTeamAuthHeader('merchant_sharma_01', S1, 'MANAGER')).expect(200);
+    await get(await getTeamAuthHeader('merchant_sharma_01', S1, 'STAFF')).expect(403);
   });
 });

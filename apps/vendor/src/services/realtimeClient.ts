@@ -11,10 +11,16 @@ export class ResilientRealtimeClient {
   private listeners: Set<RealtimeListener> = new Set();
   private xhr: XMLHttpRequest | null = null;
   private onReconnectedCallback?: () => void;
+  private onOpenedCallback?: () => void;
 
   public subscribe(listener: RealtimeListener): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  /** Runs every time the stream opens. The server ends it when the owner changes this person's role. */
+  public setOpenedCallback(cb: () => void) {
+    this.onOpenedCallback = cb;
   }
 
   public setReconnectedCallback(cb: () => void) {
@@ -48,6 +54,7 @@ export class ResilientRealtimeClient {
         if (xhr.status === 200 && !this.isConnected) {
           this.isConnected = true;
           this.openedAt = Date.now();
+          this.onOpenedCallback?.();
           // Catch up on what the stream missed, at most twice a minute.
           if (this.onReconnectedCallback && Date.now() - this.lastReload > 30000) {
             this.lastReload = Date.now();
@@ -56,6 +63,8 @@ export class ResilientRealtimeClient {
         }
       } else if (xhr.readyState === 4) {
         this.xhr = null;
+        // Refused: this login was removed. Any normal request finds out and logs out.
+        if (xhr.status === 401 || xhr.status === 403) this.onReconnectedCallback?.();
         this.handleDisconnect();
       }
     };

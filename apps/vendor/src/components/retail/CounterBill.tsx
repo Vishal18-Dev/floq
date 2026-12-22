@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
+import { useAuthStore } from '../../store/useAuthStore';
+import { canManage } from '../../services/team';
 import { Product, Category, StoreSettings, CreditCustomer, Order } from '@floq/types';
 import { palette, fonts } from '../../theme';
 import { useT } from '../../i18n';
@@ -99,6 +101,7 @@ export function CounterBill({
 
   const sheetProduct = sheetId ? products.find((p) => p.id === sheetId) : null;
 
+  const manager = useAuthStore((x) => canManage(x.session?.role)); // credit is a manager's call
   const commit = async (method: 'CASH' | 'UPI' | 'CREDIT', customer?: CreditCustomer) => {
     if (busy || total <= 0) return;
     setBusy(true);
@@ -264,7 +267,7 @@ export function CounterBill({
         <PaySheet
           total={total}
           count={count}
-          showCredit={settings?.creditEnabled !== false}
+          showCredit={manager && settings?.creditEnabled !== false}
           onCash={() => { setTender(null); setFlow('cash'); }}
           onUpi={() => setFlow('upi')}
           onCredit={() => setFlow('credit')}

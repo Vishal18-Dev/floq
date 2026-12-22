@@ -27,7 +27,21 @@ export class RealtimeService {
     return () => this.globalListeners.delete(fn);
   }
 
-  public subscribe(storeId: string, res: Response): void {
+  // Open streams per login, so a removed person's stream ends at once.
+  private userStreams: Map<string, Set<Response>> = new Map();
+
+  /** End a login's open streams. The app reconnects, and the server checks it again. */
+  public disconnectUser(userId: string): void {
+    for (const res of [...(this.userStreams.get(userId) || [])]) {
+      try { res.end(); } catch { /* already closed */ }
+    }
+  }
+
+  public subscribe(storeId: string, res: Response, userId: string): void {
+    if (!this.userStreams.has(userId)) this.userStreams.set(userId, new Set());
+    const mine = this.userStreams.get(userId)!;
+    mine.add(res);
+
     if (!this.clients.has(storeId)) {
       this.clients.set(storeId, new Set());
     }
@@ -52,6 +66,8 @@ export class RealtimeService {
     res.on('close', () => {
       clearInterval(ping);
       storeClients.delete(res);
+      mine.delete(res);
+      if (mine.size === 0 && this.userStreams.get(userId) === mine) this.userStreams.delete(userId);
       if (storeClients.size === 0) {
         this.clients.delete(storeId);
       }

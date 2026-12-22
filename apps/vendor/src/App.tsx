@@ -35,6 +35,8 @@ import { paymentAlerts } from './services/paymentAlerts';
 import { useAppFonts } from './theme/fonts';
 import { palette, fonts } from './theme';
 import { useAuthStore } from './store/useAuthStore';
+import { canManage } from './services/team';
+import { PeopleScreen } from './components/settings/PeopleScreen';
 import { useStoreStore } from './store/useStoreStore';
 import { useOrdersStore } from './store/useOrdersStore';
 import { useCatalogStore } from './store/useCatalogStore';
@@ -47,6 +49,8 @@ import { formatINR } from '@floq/utils';
 export default function App() {
   const fontsReady = useAppFonts();
   const { isAuthenticated, isLocked, needsPinSetup, isLoading: authLoading, restoreSession, logout } = useAuthStore();
+  const manager = useAuthStore((s) => canManage(s.session?.role));
+  const refreshMe = useAuthStore((s) => s.refreshMe);
   const store = useStoreStore((s) => s.store);
   const settings = useStoreStore((s) => s.settings);
   const subscription = useStoreStore((s) => s.subscription);
@@ -55,11 +59,19 @@ export default function App() {
   const orders = useOrdersStore((s) => s.orders);
   const loadOrders = useOrdersStore((s) => s.loadOrders);
   const upsertOrder = useOrdersStore((s) => s.upsertOrder);
-  const { products, categories, dailySummary, loadCatalog, loadAnalytics, loadDayStatus, refreshAnalytics, toggleAvailability, applyStockReduction } =
+  const { products, categories, dailySummary, loadCatalog, loadAnalytics, loadDayStatus, toggleAvailability, applyStockReduction } =
     useCatalogStore();
   const customers = useCustomersStore((s) => s.customers);
   const loadCustomers = useCustomersStore((s) => s.loadCustomers);
   const applyCharge = useCustomersStore((s) => s.applyCharge);
+
+  // Sales totals and dues are for the owner and managers; the server refuses staff.
+  const loadFigures = useCallback(async () => {
+    if (canManage(useAuthStore.getState().session?.role)) await Promise.all([loadAnalytics(), loadDayStatus(), loadCustomers()]);
+  }, [loadAnalytics, loadDayStatus, loadCustomers]);
+  const refreshAnalytics = useCallback(() => {
+    if (canManage(useAuthStore.getState().session?.role)) loadAnalytics();
+  }, [loadAnalytics]);
 
   const [activeTab, setActiveTab] = useState<TabType>('SELL');
   const [dataLoading, setDataLoading] = useState(true);
@@ -71,6 +83,7 @@ export default function App() {
   // Bills screens open over the current tab; an estimate can be turned into a bill on Sell.
   const [billsView, setBillsView] = useState<null | 'bills' | 'setup' | 'layout'>(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [peopleOpen, setPeopleOpen] = useState(false);
   const [estimateToBill, setEstimateToBill] = useState<{ id: string; cart: Record<string, number> } | null>(null);
 
   const mode = store?.mode || 'FOOD';
@@ -106,13 +119,23 @@ export default function App() {
   const loadAll = useCallback(async (silent = false) => {
     if (!isAuthenticated) return;
     if (!silent) setDataLoading(true);
-    await Promise.all([loadStore(), loadCatalog(), loadOrders(), loadAnalytics(), loadDayStatus(), loadSubscription(), loadCustomers()]);
+    await Promise.all([refreshMe(), loadStore(), loadCatalog(), loadOrders(), loadFigures(), loadSubscription()]);
     if (!silent) setDataLoading(false);
-  }, [isAuthenticated, loadStore, loadCatalog, loadOrders, loadAnalytics, loadDayStatus, loadSubscription, loadCustomers]);
+  }, [isAuthenticated, refreshMe, loadStore, loadCatalog, loadOrders, loadFigures, loadSubscription]);
 
   useEffect(() => { if (isAuthenticated) loadAll(); }, [isAuthenticated, loadAll]);
   const loadAllRef = React.useRef(loadAll);
   loadAllRef.current = loadAll;
+
+  // The owner changed this person's role while the app was open.
+  useEffect(() => {
+    if (manager) { loadFigures(); return; }
+    setBillsView(null);
+    setItemsOpen(false);
+    setShowSubscribe(false);
+    setPeopleOpen(false);
+    setActiveTab((t) => (t === 'DAY' || t === 'DUES' ? 'SELL' : t));
+  }, [manager, loadFigures]);
 
   // Configure voice from store settings.
   useEffect(() => {
@@ -124,6 +147,7 @@ export default function App() {
   // Realtime order events.
   useEffect(() => {
     if (!isAuthenticated) return;
+    realtimeClient.setOpenedCallback(refreshMe);
     realtimeClient.setReconnectedCallback(() => loadAll(true));
     const unsub = realtimeClient.subscribe((event) => {
       if ((event.type === 'ORDER_CREATED' || event.type === 'ORDER_UPDATED') && event.order) {
@@ -142,7 +166,7 @@ export default function App() {
       }
     });
     return () => unsub();
-  }, [isAuthenticated, loadAll, upsertOrder]);
+  }, [isAuthenticated, loadAll, refreshMe, upsertOrder]);
 
   // Fixes reach the counter without two restarts: fetch a waiting update on
   // launch, then switch to it the next time the app comes back to the front
@@ -191,9 +215,9 @@ export default function App() {
   }, [isAuthenticated, activeTab, refreshOrders]);
   useEffect(() => {
     if (!isAuthenticated) return;
-    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') refreshOrders(); });
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') { refreshMe(); refreshOrders(); } });
     return () => sub.remove();
-  }, [isAuthenticated, refreshOrders]);
+  }, [isAuthenticated, refreshMe, refreshOrders]);
 
   // The Day tab always opens on today's figures, also when the app was left
   // open overnight and a new day has begun.
@@ -463,7 +487,7 @@ export default function App() {
           isOnline={isOnline}
           pendingSyncCount={pendingSync}
           onOpenSettings={() => setActiveTab('SETTINGS')}
-          todayRevenue={mode === 'RETAIL' && activeTab === 'SELL' ? formatINR(dailySummary?.revenue || 0) : undefined}
+          todayRevenue={manager && mode === 'RETAIL' && activeTab === 'SELL' ? formatINR(dailySummary?.revenue || 0) : undefined}
           onOpenToday={() => setActiveTab('DAY')}
         />
 
@@ -520,11 +544,11 @@ export default function App() {
               onRefresh={refreshOrders}
             />
           )}
-          {activeTab === 'DUES' && !isFood && <DuesScreen customers={customers} storeName={store?.name || 'floq'} onOpenBills={() => setBillsView('bills')} />}
+          {activeTab === 'DUES' && !isFood && manager && <DuesScreen customers={customers} storeName={store?.name || 'floq'} onOpenBills={() => setBillsView('bills')} />}
           {activeTab === 'STOCK' && !isFood && (
             <StockScreen products={products} categories={categories} onReload={loadCatalog} />
           )}
-          {activeTab === 'DAY' && (
+          {activeTab === 'DAY' && manager && (
             <DayTab food={mode !== 'RETAIL'}>
               {mode === 'RETAIL' ? (
                 <DayScreenRetail
@@ -545,6 +569,7 @@ export default function App() {
               onBack={() => setActiveTab('SELL')}
               onBills={(v) => setBillsView(v)}
               onProfile={() => setProfileOpen(true)}
+              onPeople={() => setPeopleOpen(true)}
             />
           )}
           </>
@@ -559,6 +584,7 @@ export default function App() {
             <BillSetupScreen onBack={() => setBillsView(null)} onLayout={() => setBillsView('layout')} onBills={() => setBillsView('bills')} onProfile={() => setProfileOpen(true)} />
           ) : null}
           {billsView === 'layout' ? <BillLayoutScreen onBack={() => setBillsView('setup')} /> : null}
+          {peopleOpen ? <PeopleScreen onBack={() => setPeopleOpen(false)} /> : null}
           {profileOpen ? <ProfileScreen onBack={() => setProfileOpen(false)} /> : null}
         </View>
 
@@ -570,6 +596,7 @@ export default function App() {
             queueCount={queueCount}
             overdueCount={customers.filter(isOverdue).length}
             creditEnabled={settings?.creditEnabled !== false}
+            manager={manager}
           />
         )}
 

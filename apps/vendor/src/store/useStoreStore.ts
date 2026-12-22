@@ -35,7 +35,7 @@ export const useStoreStore = create<StoreState>((set, get) => ({
       } catch (err: any) {
         set({ isLoading: false, error: err.message || 'Failed to load store' });
         // Don't sit on an old copy: try again shortly (busy or offline server).
-        if (!retryTimer) retryTimer = setTimeout(() => { retryTimer = null; fetchStore(); }, 30000);
+        if (!retryTimer) retryTimer = setTimeout(() => { retryTimer = null; if (api.getAuthToken()) fetchStore(); }, 30000);
       }
     };
     // A cached copy of THIS store (not a previous account's) renders the right

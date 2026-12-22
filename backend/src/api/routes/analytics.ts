@@ -7,6 +7,10 @@ import { getWeek } from '../../services/weekService';
 
 const router = Router();
 
+// Sales totals and closing the day are for the people who run the shop. Staff
+// sell, take payments and run the queue.
+router.use(requireRole('OWNER', 'MANAGER'));
+
 // GET /api/analytics/daily - Get daily sales summary
 router.get('/daily', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
@@ -39,8 +43,7 @@ router.get('/history', async (req: AuthenticatedRequest, res: Response, next) =>
 const WeekQuery = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((d) => !Number.isNaN(Date.parse(d)), 'Not a date').optional() });
 
 // GET /api/analytics/week?date= - the week holding that date (default: now).
-// For the people who run the shop; staff keep the live Day screen.
-router.get('/week', requireRole('OWNER', 'MANAGER'), async (req: AuthenticatedRequest, res: Response, next) => {
+router.get('/week', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
     res.json(await getWeek(req.storeId!, WeekQuery.parse(req.query).date));
   } catch (err) {

@@ -116,7 +116,7 @@ export function createServer() {
       res.setHeader('Connection', 'keep-alive');
       res.flushHeaders();
 
-      realtimeService.subscribe(storeId, res);
+      realtimeService.subscribe(storeId, res, payload.userId);
     } catch (err) {
       console.error('[FLOQ realtime]:', err);
       if (!res.headersSent) res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Could not open realtime stream' });
