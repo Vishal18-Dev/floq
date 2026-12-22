@@ -461,6 +461,16 @@ class NativeApiClient {
     });
   }
 
+  /** Kitchen autopilot: this order needs a few more minutes. */
+  public async moreTime(id: string, minutes = 3): Promise<{ order: Order }> {
+    return this.request(`/orders/${id}/more-time`, { method: 'POST', body: JSON.stringify({ minutes }) });
+  }
+
+  /** Kitchen autopilot: the whole kitchen is running behind; push every order back. */
+  public async kitchenBehind(minutes = 5): Promise<{ moved: number }> {
+    return this.request('/orders/kitchen-behind', { method: 'POST', body: JSON.stringify({ minutes }) });
+  }
+
   /** A QR order's money is in (UPI alert / soundbox, or cash at the counter): send it to the kitchen. */
   public async markQrPaid(id: string, method: 'UPI' | 'CASH' = 'UPI'): Promise<{ order: Order }> {
     return this.request(`/orders/${id}/qr-paid`, {

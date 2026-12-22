@@ -5,6 +5,7 @@ import { subscriptionService } from '../../services/subscriptionService';
 import { CreateOrderSchema, UpdateOrderStatusSchema } from '@floq/validation';
 import { z } from 'zod';
 import { markQrPaid, matchUpiAlert } from '../../services/qrOrdering';
+import { addMoreTime, kitchenBehind, noteReadyTap } from '../../services/kitchenLine';
 
 const router = Router();
 
@@ -87,6 +88,9 @@ router.post('/', async (req: AuthenticatedRequest, res: Response, next) => {
 router.patch('/:id/status', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
     const input = UpdateOrderStatusSchema.parse(req.body);
+    // A Ready from the owner's own tap: tell the customer it really is ready,
+    // and learn the item's real cooking time from it.
+    if (input.status === 'READY') await noteReadyTap(req.params.id, req.storeId!);
     const updated = await orderEngine.updateOrderStatus(
       req.params.id,
       req.storeId!,
@@ -126,6 +130,30 @@ router.post('/upi-alert', async (req: AuthenticatedRequest, res: Response, next)
     const input = UpiAlertSchema.parse(req.body);
     const result = await matchUpiAlert(req.storeId!, { ...input, actorId: req.userId });
     res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/orders/kitchen-behind - The whole kitchen is running slow: push
+// every waiting order's ready time back (autopilot).
+const MinutesSchema = z.object({ minutes: z.number().int().min(1).max(30) });
+router.post('/kitchen-behind', async (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    const input = MinutesSchema.partial().parse(req.body || {});
+    const moved = await kitchenBehind(req.storeId!, input.minutes ?? 5);
+    res.json({ moved });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/orders/:id/more-time - This order needs a few more minutes.
+router.post('/:id/more-time', async (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    const input = MinutesSchema.partial().parse(req.body || {});
+    const order = await addMoreTime(req.params.id, req.storeId!, input.minutes ?? 3);
+    res.json({ order });
   } catch (err) {
     next(err);
   }

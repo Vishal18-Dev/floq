@@ -19,6 +19,14 @@ export class RealtimeService {
     };
   }
 
+  // Server-side listeners for every store (the kitchen autopilot).
+  private globalListeners: Set<(storeId: string, type: RealtimeEventType) => void> = new Set();
+
+  public listenAll(fn: (storeId: string, type: RealtimeEventType) => void): () => void {
+    this.globalListeners.add(fn);
+    return () => this.globalListeners.delete(fn);
+  }
+
   public subscribe(storeId: string, res: Response): void {
     if (!this.clients.has(storeId)) {
       this.clients.set(storeId, new Set());
@@ -51,6 +59,13 @@ export class RealtimeService {
   }
 
   public emit(storeId: string, event: Partial<RealtimeEvent> & { type: RealtimeEventType }): void {
+    for (const fn of this.globalListeners) {
+      try {
+        fn(storeId, event.type);
+      } catch {
+        // never break the stream
+      }
+    }
     const fns = this.listeners.get(storeId);
     if (fns) {
       for (const fn of fns) {

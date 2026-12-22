@@ -131,6 +131,11 @@ export default function App() {
         if (event.order.source === 'CUSTOMER_QR' && event.type === 'ORDER_UPDATED' && (event.previousStatus === 'NEW' || event.previousStatus === 'CANCELLED') && event.order.status === 'ACCEPTED') {
           voiceService.announceNewOrder(event.order);
         }
+        // Kitchen autopilot: the timer called an order ready. Say it out loud
+        // so the counter knows which token to hand out.
+        if (event.type === 'ORDER_UPDATED' && event.previousStatus === 'PREPARING' && event.order.status === 'READY' && event.order.readyBy === 'AUTO') {
+          voiceService.announceOrderReady(event.order.ticketNumber);
+        }
       }
     });
     return () => unsub();
@@ -347,8 +352,11 @@ export default function App() {
   const advanceStatus = useCallback(
     async (orderId: string, current: OrderStatus) => {
       const map: Record<string, OrderStatus> = { NEW: 'ACCEPTED', ACCEPTED: 'PREPARING', PREPARING: 'READY', READY: 'COMPLETED' };
-      const next = map[current] || 'ACCEPTED';
+      // Autopilot has one tap, Ready, even for an order still waiting its turn.
+      const autoReady = !!settings?.kitchenAuto && current === 'ACCEPTED';
+      const next = autoReady ? 'READY' : map[current] || 'ACCEPTED';
       try {
+        if (autoReady) await api.updateOrderStatus(orderId, 'PREPARING');
         const res = await api.updateOrderStatus(orderId, next);
         upsertOrder(res.order);
         if (next === 'READY') voiceService.announceOrderReady(res.order.ticketNumber);
@@ -357,8 +365,29 @@ export default function App() {
         alert(e?.message || 'Could not update the order');
       }
     },
-    [upsertOrder, refreshAnalytics]
+    [upsertOrder, refreshAnalytics, settings?.kitchenAuto]
   );
+
+  const moreTime = useCallback(
+    async (orderId: string) => {
+      try {
+        const res = await api.moreTime(orderId, 3);
+        upsertOrder(res.order);
+      } catch (e: any) {
+        alert(e?.message || 'Could not add time to the order');
+      }
+    },
+    [upsertOrder]
+  );
+
+  const kitchenBehind = useCallback(async () => {
+    try {
+      await api.kitchenBehind(5);
+      await refreshOrders();
+    } catch (e: any) {
+      alert(e?.message || 'Could not move the orders back');
+    }
+  }, [refreshOrders]);
 
   // QR orders: money seen (UPI alert / soundbox, or cash at the counter) sends
   // the order to the kitchen; Cancel drops an order nobody paid for.
@@ -468,6 +497,10 @@ export default function App() {
             <LiveQueueScreen
               orders={orders}
               typicalPrepMinutes={settings?.typicalPrepTimeMinutes || 6}
+              kitchenAuto={!!settings?.kitchenAuto}
+              kitchenSlots={settings?.kitchenSlots || 2}
+              onMoreTime={moreTime}
+              onKitchenBehind={kitchenBehind}
               onAdvance={advanceStatus}
               onQrPaid={markQrPaid}
               onCancel={cancelOrder}

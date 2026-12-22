@@ -53,6 +53,8 @@ router.get('/', async (req: AuthenticatedRequest, res: Response, next) => {
       isAvailable: Boolean(p.is_available),
       sortOrder: p.sort_order,
       station: p.station,
+        prepMinutes: p.prep_minutes != null ? Number(p.prep_minutes) : undefined,
+        learnedPrepMinutes: p.learned_prep_minutes != null ? Number(p.learned_prep_minutes) : undefined,
       modifiers: [],
       packs: packsByProduct[p.id] || [],
       isLoose: Boolean(p.is_loose),
@@ -89,8 +91,8 @@ router.post('/', requireRole('OWNER', 'MANAGER'), async (req: AuthenticatedReque
     const now = new Date().toISOString();
 
     await query(
-      `INSERT INTO products (id, store_id, category_id, name, name_local, description, price, is_available, sort_order, station, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+      `INSERT INTO products (id, store_id, category_id, name, name_local, description, price, is_available, sort_order, station, created_at, updated_at, prep_minutes)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
       [
         id,
         req.storeId,
@@ -104,6 +106,7 @@ router.post('/', requireRole('OWNER', 'MANAGER'), async (req: AuthenticatedReque
         input.station,
         now,
         now,
+        input.prepMinutes ?? null,
       ]
     );
 
@@ -120,6 +123,8 @@ router.post('/', requireRole('OWNER', 'MANAGER'), async (req: AuthenticatedReque
         isAvailable: Boolean(created.is_available),
         sortOrder: created.sort_order,
         station: created.station,
+        prepMinutes: created.prep_minutes != null ? Number(created.prep_minutes) : undefined,
+        learnedPrepMinutes: created.learned_prep_minutes != null ? Number(created.learned_prep_minutes) : undefined,
         createdAt: new Date(created.created_at).toISOString(),
         updatedAt: new Date(created.updated_at).toISOString(),
       },
@@ -171,6 +176,16 @@ router.patch('/:id', requireRole('OWNER', 'MANAGER'), async (req: AuthenticatedR
       fields.push(`station = $${idx++}`);
       values.push(input.station);
     }
+    if (input.prepMinutes !== undefined) {
+      // A new usual time from the owner replaces what floq learned. The app
+      // sends the whole item back on every save, so only a real change counts.
+      const cur = await queryOne('SELECT prep_minutes FROM products WHERE id = $1 AND store_id = $2', [productId, req.storeId]);
+      const was = cur?.prep_minutes != null ? Number(cur.prep_minutes) : null;
+      if (was !== (input.prepMinutes ?? null)) {
+        fields.push(`prep_minutes = $${idx++}`, 'learned_prep_minutes = NULL');
+        values.push(input.prepMinutes);
+      }
+    }
 
     const prodParamIdx = idx++;
     const storeParamIdx = idx++;
@@ -199,6 +214,8 @@ router.patch('/:id', requireRole('OWNER', 'MANAGER'), async (req: AuthenticatedR
         isAvailable: Boolean(updated.is_available),
         sortOrder: updated.sort_order,
         station: updated.station,
+        prepMinutes: updated.prep_minutes != null ? Number(updated.prep_minutes) : undefined,
+        learnedPrepMinutes: updated.learned_prep_minutes != null ? Number(updated.learned_prep_minutes) : undefined,
         createdAt: new Date(updated.created_at).toISOString(),
         updatedAt: new Date(updated.updated_at).toISOString(),
       },
@@ -232,6 +249,8 @@ router.patch('/:id/availability', async (req: AuthenticatedRequest, res: Respons
         isAvailable: Boolean(updated.is_available),
         sortOrder: updated.sort_order,
         station: updated.station,
+        prepMinutes: updated.prep_minutes != null ? Number(updated.prep_minutes) : undefined,
+        learnedPrepMinutes: updated.learned_prep_minutes != null ? Number(updated.learned_prep_minutes) : undefined,
         createdAt: new Date(updated.created_at).toISOString(),
         updatedAt: new Date(updated.updated_at).toISOString(),
       },

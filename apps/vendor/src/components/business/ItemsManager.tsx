@@ -74,6 +74,25 @@ export function ItemsManager({ visible, onClose }: { visible: boolean; onClose: 
               <Field label="PRICE PER KG (₹)"><TextInput style={styles.input} value={editing.perKg ? String(editing.perKg) : ''} onChangeText={(v) => setEditing({ ...editing, perKg: parseInt(v.replace(/\D/g, '') || '0', 10) })} keyboardType="number-pad" placeholder="0" placeholderTextColor={palette.neutral[500]} /></Field>
             ) : null}
             {retail ? null : <Field label="PRICE (₹)"><TextInput style={styles.input} value={editing.price ? String(editing.price) : ''} onChangeText={(v) => setEditing({ ...editing, price: parseInt(v.replace(/\D/g, '') || '0', 10) })} keyboardType="number-pad" placeholder="0" placeholderTextColor={palette.neutral[500]} /></Field>}
+            {retail ? null : (
+              <Field label="COOKING TIME (MIN)">
+                <TextInput
+                  style={styles.input}
+                  value={editing.prepMinutes ? String(editing.prepMinutes) : ''}
+                  onChangeText={(v) => {
+                    const m = parseFloat(v.replace(/[^\d.]/g, ''));
+                    setEditing({ ...editing, prepMinutes: isFinite(m) && m > 0 ? Math.min(120, m) : null });
+                  }}
+                  keyboardType="decimal-pad"
+                  placeholder="Shop's usual time"
+                  placeholderTextColor={palette.neutral[500]}
+                  accessibilityLabel="Cooking time in minutes"
+                />
+                {editing.learnedPrepMinutes ? (
+                  <Text style={styles.learned}>From your Ready taps, it really takes about {Math.round(editing.learnedPrepMinutes * 2) / 2} min.</Text>
+                ) : null}
+              </Field>
+            )}
             <Field label="CATEGORY">
               <View style={styles.catRow}>
                 {categories.map((c) => (
@@ -134,6 +153,7 @@ const Field = ({ label, children }: { label: string; children: React.ReactNode }
 );
 
 const styles = StyleSheet.create({
+  learned: { fontFamily: fonts.body, fontSize: 14, color: palette.neutral[600], marginTop: 6 },
   screen: { flex: 1, backgroundColor: palette.bg, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 0 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, borderBottomWidth: borders.rule, borderBottomColor: palette.divider },
   title: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 20, color: palette.ink },

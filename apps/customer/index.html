@@ -226,6 +226,7 @@ const T = {
     stPaid: 'Paid', stPay: 'Pay', stCounter: 'Pay at counter', stQueue: 'In the queue', stTawa: 'On the tawa', stReady: 'Ready',
     ahead: (n) => `${n} order${n === 1 ? '' : 's'} ahead`, ofYours: 'of yours', next: "You're next", onTawa: 'on the tawa now',
     waitFor: (m) => `About ${m} min`,
+    readyIn: (m) => `Ready in about ${m} min`, almost: 'Any moment now',
     keepOpen: (t) => `Keep this page open. Your phone buzzes and the counter calls ${t} when it's ready.`,
     payNowH: (a) => `Pay exactly ₹${a}`,
     payNowP: 'A few paise are added so the shop can match your payment to your order. Your token starts cooking as soon as the money lands.',
@@ -233,6 +234,7 @@ const T = {
     noApp: (id) => `No UPI app opened? Pay the exact amount to ${id} from any UPI app, with your token number in the note.`,
     counterH: 'Show this token at the counter', counterP: 'Pay there. The kitchen starts your order once the counter accepts it.',
     readyH1: 'Aapka order', readyH2: 'ready hai!', collect: (n) => (n ? `Collect it at the counter, ${n}` : 'Collect it at the counter'),
+    autoH1: 'Should be', autoH2: 'ready now!', autoP: (tk) => `Show token ${tk} at the counter`,
     again: 'Order something else', done: 'Enjoy your food!', doneP: 'Thanks for ordering with your phone.',
     expiredH: 'No payment came through', expiredP: (m) => `We didn't see your money in ${m} minutes, so this order was cancelled and never reached the kitchen. Already paid? Keep this page open: when the shop's phone sees your payment, this token comes back as PAID. Or show this screen at the counter.`,
     shopCancelH: 'The shop cancelled this order', shopCancelP: 'If you already paid, show this screen at the counter to get your money back.',
@@ -257,12 +259,14 @@ const T = {
     stPaid: 'पेड', stPay: 'पे करें', stCounter: 'काउंटर पर पैसे', stQueue: 'लाइन में', stTawa: 'तवे पर', stReady: 'तैयार',
     ahead: (n) => `आपसे पहले ${n} ऑर्डर`, ofYours: '', next: 'अगला आपका है', onTawa: 'अभी तवे पर',
     waitFor: (m) => `लगभग ${m} मिनट`,
+    readyIn: (m) => `लगभग ${m} मिनट में तैयार`, almost: 'बस तैयार होने वाला है',
     keepOpen: (t) => `यह पेज खुला रखें। तैयार होने पर फ़ोन बजेगा और काउंटर ${t} बुलाएगा।`,
     payNowH: (a) => `ठीक ₹${a} पे करें`,
     payNowP: 'कुछ पैसे जोड़े गए हैं ताकि दुकान आपका पेमेंट आपके ऑर्डर से मिला सके। पैसे पहुँचते ही खाना बनना शुरू।',
     payAgain: 'UPI ऐप खोलें', payWithin: (t) => `${t} में पे करें, वरना ऑर्डर रद्द हो जाएगा।`,
     noApp: (id) => `UPI ऐप नहीं खुला? किसी भी UPI ऐप से ${id} पर ठीक इतने पैसे भेजें, नोट में टोकन नंबर लिखें।`,
     counterH: 'यह टोकन काउंटर पर दिखाएँ', counterP: 'वहीं पैसे दें। काउंटर के मानते ही किचन आपका ऑर्डर बनाना शुरू करेगा।',
+    autoH1: 'आपका ऑर्डर', autoH2: 'तैयार होगा!', autoP: (tk) => `काउंटर पर टोकन ${tk} दिखाएँ`,
     readyH1: 'आपका ऑर्डर', readyH2: 'तैयार है!', collect: (n) => (n ? `काउंटर से ले लीजिए, ${n}` : 'काउंटर से ले लीजिए'),
     again: 'और कुछ ऑर्डर करें', done: 'खाने का मज़ा लीजिए!', doneP: 'फ़ोन से ऑर्डर करने के लिए धन्यवाद।',
     expiredH: 'पेमेंट नहीं आया', expiredP: (m) => `${m} मिनट में आपके पैसे नहीं दिखे, इसलिए ऑर्डर रद्द हो गया और किचन तक नहीं पहुँचा। पैसे दे दिए? यह पेज खुला रखें: दुकान के फ़ोन पर पेमेंट दिखते ही यह टोकन PAID हो जाएगा। या यह स्क्रीन काउंटर पर दिखाएँ।`,
@@ -440,7 +444,7 @@ function tokenView(fresh) {
       const shown = (o.ahead || []).slice(-3);
       const qs = shown.map((x) => `<span>${esc(bare(x))}</span>`).join('') + `<span class="me">${esc(tk)}</span>`;
       const head = n ? `<b>${esc(t('ahead', n))}</b>${esc(t('ofYours'))}` : `<b>${esc(t('next'))}</b>${esc(t('onTawa'))}`;
-      body = track + `<div class="ahead"><div class="l">${head}<br><span style="font-size:14px;color:#CDD2D9">${esc(t('waitFor', ov.waitMinutes))}</span></div><div class="q">${qs}</div></div>
+      body = track + `<div class="ahead"><div class="l">${head}<br><span style="font-size:14px;color:#CDD2D9" id="eta">${esc(etaText(o, ov.waitMinutes))}</span></div><div class="q">${qs}</div></div>
         <p class="hint">${esc(t('keepOpen', tk))}</p>`;
     }
   }
@@ -454,6 +458,14 @@ function tokenView(fresh) {
   </div>`;
 }
 
+// When the kitchen runs on autopilot the order carries its own ready time,
+// which moves as the kitchen speeds up or falls behind.
+function etaText(o, waitMinutes) {
+  if (!o.readyEta) return t('waitFor', waitMinutes);
+  const ms = new Date(o.readyEta).getTime() - Date.now();
+  return ms <= 30000 ? t('almost') : t('readyIn', Math.ceil(ms / 60000));
+}
+
 function countdownText(o) {
   if (!o.expiresAt) return '';
   const ms = Math.max(0, new Date(o.expiresAt).getTime() - Date.now());
@@ -465,7 +477,9 @@ function readyView() {
   const o = st.ov.order, tk = bare(o.ticketNumber);
   const items = o.items.map((i) => `${i.quantity} ${i.name}`).join(' · ');
   return `<div class="s r"><div class="rings"><span></span><span></span><span></span><b class="${tk.length > 3 ? 'long' : ''}">${esc(tk)}</b></div>
-    <h2>${esc(t('readyH1'))}<br>${esc(t('readyH2'))}</h2><p>${esc(t('collect', o.customerName))}</p><p class="sm">${esc(items)}</p>
+    ${o.readyBy === 'AUTO'
+      ? `<h2>${esc(t('autoH1'))}<br>${esc(t('autoH2'))}</h2><p>${esc(t('autoP', tk))}</p>`
+      : `<h2>${esc(t('readyH1'))}<br>${esc(t('readyH2'))}</h2><p>${esc(t('collect', o.customerName))}</p>`}<p class="sm">${esc(items)}</p>
     <button class="btn dark" data-act="again">${esc(t('again'))}</button></div>`;
 }
 
@@ -511,7 +525,10 @@ function show(view, opts = {}) {
   if (view === 'menu') $('.bar').classList.toggle('show', count() > 0);
   if (view === 'pay') { const sl = $('[data-slide]'); if (sl) wireSlide(sl); $('#nm').addEventListener('input', (e) => { st.name = e.target.value; }); }
   if (view === 'token') {
-    countdownTimer = setInterval(() => { const el = $('#countdown'); if (el && st.ov) el.textContent = countdownText(st.ov.order); }, 1000);
+    countdownTimer = setInterval(() => {
+      const el = $('#countdown'); if (el && st.ov) el.textContent = countdownText(st.ov.order);
+      const eta = $('#eta'); if (eta && st.ov) eta.textContent = etaText(st.ov.order, st.ov.waitMinutes);
+    }, 1000);
   }
   document.title = view === 'ready' ? t('readyTitle', bare(st.ov.order.ticketNumber)) : (st.store ? `${st.store.name} · floq` : 'Order · floq');
 }

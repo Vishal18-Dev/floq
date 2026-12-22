@@ -147,6 +147,7 @@ export const CreateProductSchema = z.object({
   isAvailable: z.boolean().default(true),
   sortOrder: z.number().int().default(0),
   station: ProductStationEnum.default('GENERAL'),
+  prepMinutes: z.number().min(0.5).max(120).nullable().optional(),
 });
 
 export type CreateProductInput = z.input<typeof CreateProductSchema>;
@@ -220,6 +221,9 @@ export const UpdateStoreSettingsSchema = z.object({
   qrMaxOpenOrders: z.number().int().min(1).max(200).optional(),
   qrExpiryMinutes: z.number().int().min(3).max(60).optional(),
   qrTickerLine: z.string().max(40).optional(),
+  kitchenAuto: z.boolean().optional(),
+  kitchenSlots: z.number().int().min(1).max(20).optional(),
+  kitchenClearMinutes: z.number().int().min(2).max(60).optional(),
 });
 
 export type UpdateStoreSettingsInput = z.input<typeof UpdateStoreSettingsSchema>;
