@@ -6,7 +6,8 @@ the counter), and watches their token until it is ready. No app, no login.
 - **One file:** `index.html` (HTML, CSS and JS, no build step). Do not add a
   `package.json` here: `apps/*` is an npm workspace glob and a new package
   breaks the root `npm ci` unless the lockfile is updated too.
-- **Served by the backend** at `/o/<store slug>` (see `backend/src/server.ts`),
+- **Served by the backend** at `order.floqapp.in/<store slug>`; the older
+  `/o/<store slug>` links forward there (see `backend/src/server.ts`),
   so the page and the API share one origin. The page never takes an API host
   from the URL: a link that swapped the API could swap the UPI ID too.
 - **Design:** "floq QR ordering screens" v2, approved Dec 14 2026: Kya khaoge?

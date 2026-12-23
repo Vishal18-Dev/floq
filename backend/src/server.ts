@@ -1,4 +1,4 @@
-import express from 'express';
+import express, { type RequestHandler } from 'express';
 import fs from 'fs';
 import path from 'path';
 import cors from 'cors';
@@ -130,8 +130,9 @@ export function createServer() {
   app.post('/api/public/stores/:slug/orders', limits.qrPlaceOrder);
   app.use('/api/public', limits.qrPublic, publicRouter);
   // The customer's QR ordering page (apps/customer): one static file that
-  // reads the shop slug from its own path and talks to /api/public.
-  app.get(['/o/:slug', '/o/:slug/'], limits.qrPublic, (req, res) => {
+  // reads the shop slug from its own path and talks to /api/public. It lives at
+  // order.floqapp.in/<slug>; /o/<slug> is the older link, on QR codes already printed.
+  const sendCustomerPage: RequestHandler = (req, res) => {
     if (!customerPage) {
       res.status(404).send('Not found');
       return;
@@ -141,10 +142,21 @@ export function createServer() {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.send(customerPage);
+  };
+  app.get(['/o/:slug', '/o/:slug/'], limits.qrPublic, (req, res, next) => {
+    // 302, not 301: phones remember a 301 for good, so it could not be undone.
+    if (config.orderUrl) res.redirect(302, `${config.orderUrl}/${encodeURIComponent(req.params.slug)}`);
+    else sendCustomerPage(req, res, next);
   });
+  app.get('/', (req, res, next) => (req.hostname === config.orderHost ? res.redirect(302, 'https://floqapp.in') : next()));
+  app.get('/:slug', (req, res, next) => (req.hostname === config.orderHost && !req.params.slug.includes('.') ? next() : next('route')), limits.qrPublic, sendCustomerPage);
   app.use('/api/admin', limits.admin, adminRouter);
   // floq's own dashboard (apps/admin). The page holds no data; everything it
   // shows comes from /api/dashboard, which needs a Google sign-in.
+  app.get('/', (req, res, next) => {
+    if (req.hostname === config.adminHost) req.url = '/admin';
+    next();
+  });
   app.get(['/admin', '/admin/'], limits.dashboard, (req, res) => {
     if (!dashboardPage) {
       res.status(404).send('Not found');

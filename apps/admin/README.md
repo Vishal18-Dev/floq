@@ -19,12 +19,12 @@ bill or paid leaves its dates and totals behind (`deleted_shops`, no name or pho
 Sign-in is Google, limited to the emails you list. Until both values are set, nobody can sign in.
 
 1. In Google Cloud Console, go to **APIs & Services > Credentials** and create an **OAuth client ID**
-   of type **Web application**. Under **Authorized JavaScript origins** add `https://floq.onrender.com`
+   of type **Web application**. Under **Authorized JavaScript origins** add `https://admin.floqapp.in`
    (and any other address the backend is served from). No redirect URI is needed.
 2. In Render, open the backend's **Environment** page and set:
    - `ADMIN_GOOGLE_CLIENT_ID`: the client ID from step 1
    - `ADMIN_EMAILS`: the Google emails that may sign in, separated by commas
-3. Open `https://floq.onrender.com/admin`.
+3. Open `https://admin.floqapp.in` (`https://floq.onrender.com/admin` also works, if it is an authorized origin too).
 
 Removing an email from `ADMIN_EMAILS` locks it out as soon as the backend restarts.
 A sign-in lasts 14 days.
