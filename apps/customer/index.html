@@ -203,9 +203,9 @@ html[lang=hi] .m-hi{font-size:54px;line-height:1}
 'use strict';
 
 // ---------- where we are ----------
-// Page lives at /o/<slug>; the API is the same origin, never another host (a
+// Page lives at order.floqapp.in/<slug> (or /o/<slug> elsewhere); the API is the same origin, never another host (a
 // link that swapped the API could swap the UPI ID too).
-const SLUG = decodeURIComponent((location.pathname.match(/\/o\/([^/]+)/) || [])[1] || '');
+const SLUG = decodeURIComponent((location.pathname.match(/^\/(?:o\/)?([^/]+)/) || [])[1] || '');
 const API = '/api/public';
 const KEY_ORDER = 'floq:order:' + SLUG;
 const KEY_CART = 'floq:cart:' + SLUG;

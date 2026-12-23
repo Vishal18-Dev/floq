@@ -385,12 +385,12 @@ function KitchenSection({ save, settings }: { save: (u: Partial<StoreSettings>, 
   );
 }
 
-// Customers scan the shop's QR, order and pay from their phone (/o/<slug>).
+// Customers scan the shop's QR, order and pay from their phone (order.floqapp.in/<slug>).
 function QrSection({ save, settings, slug, storeName }: { save: (u: Partial<StoreSettings>, msg: string) => Promise<void>; settings: StoreSettings | null; slug?: string; storeName?: string }) {
   const on = !!settings?.qrEnabled;
   const paused = !!settings?.qrPaused;
   const counter = settings?.qrPayAtCounter !== false;
-  const link = slug ? `${api.getBaseUrl().replace(/\/api\/?$/, '')}/o/${slug}` : '';
+  const link = slug ? api.orderPageUrl(slug) : '';
   const [line, setLine] = useState(settings?.qrTickerLine || '');
   return (
     <Section label="QR ORDERING">

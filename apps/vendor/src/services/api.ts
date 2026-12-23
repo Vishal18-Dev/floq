@@ -542,6 +542,11 @@ class NativeApiClient {
     return this.baseUrl.replace(/\/api\/?$/, '') + path;
   }
 
+  /** Where customers order from this shop: our own address on the live server, the server itself in development. */
+  public orderPageUrl(slug: string): string {
+    return this.baseUrl.includes('floq.onrender.com') ? `https://order.floqapp.in/${slug}` : this.publicUrl(`/o/${slug}`);
+  }
+
   public async getBills(): Promise<{ bills: BillRow[]; nextNumber: number }> {
     return this.request('/bills');
   }

@@ -56,6 +56,12 @@ export const config = {
     googleClientId: (process.env.ADMIN_GOOGLE_CLIENT_ID || '').trim(),
     emails: (process.env.ADMIN_EMAILS || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
   },
+  // Our own addresses, all served by this one backend. The API and shared bills
+  // stay on the Render address. An empty ORDER_URL turns off the forwarding of
+  // /o/<shop> links, should order.floqapp.in ever break.
+  adminHost: 'admin.floqapp.in',
+  orderHost: 'order.floqapp.in',
+  orderUrl: process.env.ORDER_URL ?? (isProduction ? 'https://order.floqapp.in' : ''),
   // PIN policy (phone + fixed PIN auth). 4 digits by default; tune via env.
   pinLength: parseInt(process.env.PIN_LENGTH || '4', 10),
   pinMaxAttempts: parseInt(process.env.PIN_MAX_ATTEMPTS || '5', 10),
