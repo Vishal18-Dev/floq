@@ -41,6 +41,8 @@ export function SubscribeScreen({
   const [ref, setRef] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const [checked, setChecked] = useState<string | null>(null);
+
   const amount = plan === 'annual' ? subscription.prices.annual : subscription.prices.monthly;
 
   const headline =
@@ -93,14 +95,20 @@ export function SubscribeScreen({
         <Text style={styles.pendingSub}>
           {activated
             ? 'Your subscription is now active. Thank you!'
-            : "We'll confirm your payment and activate your account, usually within a few hours. Keep using floq in the meantime — this updates on its own, no need to restart."}
+            : subscription.canSell
+              ? "We'll confirm your payment and activate your account, usually within a few hours. Keep using floq in the meantime. This updates on its own, no need to restart."
+              : "We'll confirm your payment and activate your account, usually within a few hours. New sales start again as soon as it is confirmed. This updates on its own, no need to restart."}
         </Text>
+        {checked && !activated ? <Text style={styles.pendingSub}>Checked at {checked}. Not confirmed yet.</Text> : null}
         <TouchableOpacity
           style={[styles.refreshBtn, activated && styles.refreshBtnActive]}
           onPress={() => {
             if (activated) onPendingChange(false);
             if (onClose) onClose();
-            else if (!activated) onSubmitted();
+            else if (!activated) {
+              onSubmitted();
+              setChecked(new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', second: '2-digit' }));
+            }
           }}
         >
           <Text style={[styles.refreshText, activated && styles.refreshTextActive]}>

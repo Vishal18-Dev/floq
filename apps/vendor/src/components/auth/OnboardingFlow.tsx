@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, ScrollView, SafeAreaView, StyleSheet, ActivityIndicator, Linking, Image,
 } from 'react-native';
+import { useBack } from '../../hooks/useBack';
 import { useAuthStore, NeedsOnboardingError } from '../../store/useAuthStore';
 import { sendOtp, confirmOtp, onAutoVerified, OtpConfirmation } from '../../services/firebaseOtp';
 import { sendInvite } from '../../services/team';
@@ -423,6 +424,7 @@ export function OnboardingFlow() {
   const showLocal = lang !== 'none';
   const toggle = (arr: string[], v: string) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
   const isEnd = s.step === 'done';
+  useBack(() => { if (!s.busy) back(); }, s.step !== 'welcome' && !isEnd);
   const showTop = !['welcome', 'done'].includes(s.step);
 
   let progLabel = '', segSteps: Step[] = [];
@@ -596,7 +598,7 @@ function PhoneStep({ s, set }: StepProps) {
           keyboardType="number-pad" placeholder="98765 43210" placeholderTextColor={palette.neutral[500]} maxLength={11}
         />
       </View>
-      <Text style={styles.hint}>We’ll send a 6-digit code by SMS. This number becomes your login and the owner of the store.</Text>
+      <Text style={styles.hint}>We’ll send a 6-digit code by SMS. {s.mode === 'signup' ? 'This number becomes your login and the owner of the store.' : 'This number is your login.'}</Text>
       {/* DPDP notice: shown before any personal data leaves the phone. */}
       <Text style={styles.hint}>
         By continuing you agree to the{' '}

@@ -100,6 +100,7 @@ export interface SubscriptionStatus {
 export interface BillRow {
   kind: 'BILL' | 'ESTIMATE';
   id: string;
+  /** Empty for a counter sale that was never sent as a bill. */
   number: string;
   name?: string;
   phone?: string;
@@ -107,7 +108,7 @@ export interface BillRow {
   total: number;
   due: number;
   payMethod?: string;
-  /** Estimates: OPEN or BILLED. */
+  /** Estimates: OPEN or BILLED. Bills: CANCELLED. */
   status?: string;
   /** Estimates: the cart that turns it into a bill. */
   cart?: Record<string, number>;
@@ -259,7 +260,7 @@ class NativeApiClient {
         } catch {
           errBody = { message: res.statusText };
         }
-        const error: any = new Error(friendlyError(res.status, errBody?.message));
+        const error: any = new Error(friendlyError(res.status, errBody?.message || errBody?.error));
         error.status = res.status;
         error.code = errBody.error;
         throw error;
@@ -524,8 +525,18 @@ class NativeApiClient {
     kind: 'SHOP' | 'REGULAR';
     phone?: string;
     creditLimit?: number;
+    /** What they already owed before floq. */
+    owes?: number;
   }): Promise<{ customer: CreditCustomer }> {
     return this.request('/retail/customers', { method: 'POST', body: JSON.stringify(data) });
+  }
+
+  public async updateCustomer(id: string, data: { name?: string; kind?: 'SHOP' | 'REGULAR'; phone?: string; creditLimit?: number }): Promise<{ customer: CreditCustomer }> {
+    return this.request(`/retail/customers/${id}`, { method: 'PATCH', body: JSON.stringify(data) });
+  }
+
+  public async deleteCustomer(id: string): Promise<{ success: boolean }> {
+    return this.request(`/retail/customers/${id}`, { method: 'DELETE' });
   }
 
   /** Record a repayment. Omit amount to settle the whole balance ("Got paid"). */
@@ -548,7 +559,12 @@ class NativeApiClient {
   }
 
   public async getBills(): Promise<{ bills: BillRow[]; nextNumber: number }> {
-    return this.request('/bills');
+    return this.request('/bills?all=1');
+  }
+
+  /** Undo a sale billed by mistake: stock and dues go back. */
+  public async cancelBill(orderId: string): Promise<{ order: Order }> {
+    return this.request(`/bills/${orderId}/cancel`, { method: 'POST', body: '{}' });
   }
 
   /** Numbers the bill on first share and remembers how this customer wants bills. */
@@ -605,6 +621,15 @@ class NativeApiClient {
   /** Add received stock (and optionally update cost) to packs / loose goods. */
   public async receiveStock(lines: { packId?: string; productId?: string; qty: number; cost?: number }[]): Promise<{ success: boolean }> {
     return this.request('/retail/stock/receive', { method: 'POST', body: JSON.stringify({ lines }) });
+  }
+
+  /** Set stock to what was counted on the shelf (units, or grams for loose). */
+  public async countStock(lines: { packId?: string; productId?: string; qty: number }[]): Promise<{ success: boolean }> {
+    return this.request('/retail/stock/count', { method: 'POST', body: JSON.stringify({ lines }) });
+  }
+
+  public async createCategory(name: string, sortOrder: number): Promise<{ category: { id: string; name: string } }> {
+    return this.request('/products/categories', { method: 'POST', body: JSON.stringify({ name, sortOrder }) });
   }
 
   public async getDailyAnalytics(date?: string): Promise<DailySalesSummary> {

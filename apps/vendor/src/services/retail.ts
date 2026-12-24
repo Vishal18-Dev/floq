@@ -8,8 +8,15 @@ import { Product, ProductPack, CreditCustomer, SellUnit } from '@floq/types';
 import { formatINR } from '@floq/utils';
 import { useStoreStore } from '../store/useStoreStore';
 
-/** Money, rounded to whole rupees like the design (₹1,234). */
-export const INR = (n: number): string => formatINR(Math.round(n || 0));
+/** Money as it is billed: ₹1,234, with paise only when there are some (₹199.50). */
+export const INR = (n: number): string => formatINR(paisa(n || 0));
+export const paisa = (n: number): number => Math.round(n * 100) / 100;
+
+/** A typed number: "1,200", "₹1 200" and "162.25" all read as meant. NaN if it isn't one. */
+export function num(v: string): number {
+  const t = v.replace(/[₹,\s]/g, '');
+  return /^\d*\.?\d*$/.test(t) && /\d/.test(t) ? Number(t) : NaN;
+}
 
 /** Weight label for loose goods: grams under 1 kg, kg above. */
 export const fmtG = (g: number): string =>
@@ -51,6 +58,7 @@ export function entryByKey(products: Product[], key: string): Entry | undefined 
 
 /** Whole days of cover left at the recent sales pace (0 if we have no rate). */
 export function daysLeft(e: Entry): number {
+  if (e.stock <= 0) return 0;
   if (!e.daily || e.daily <= 0) return 999;
   return Math.floor(e.stock / e.daily);
 }
@@ -82,12 +90,12 @@ export function cartLines(products: Product[], cart: Cart, wholesale = false): C
       }
       const k = e.pack!;
       const unit = wholesale ? k.wholesalePrice ?? k.price : k.price;
-      return { key, entry: e, qty: q, qtyLabel: `${q}×`, label: e.name, amount: unit * q };
+      return { key, entry: e, qty: q, qtyLabel: `${q}×`, label: e.name, amount: paisa(unit * q) };
     })
     .filter(Boolean) as CartLine[];
 }
 
-export const cartTotal = (lines: CartLine[]): number => lines.reduce((s, l) => s + l.amount, 0);
+export const cartTotal = (lines: CartLine[]): number => paisa(lines.reduce((s, l) => s + l.amount, 0));
 export const cartCount = (cart: Cart): number => Object.keys(cart).filter((k) => cart[k] > 0).length;
 
 /** Cash tender suggestions: exact, then round up to ₹100 / ₹500 / a note. */
@@ -96,7 +104,7 @@ export function tenderOptions(total: number): number[] {
   [total, Math.ceil(total / 100) * 100, Math.ceil(total / 500) * 500, 2000].forEach((v) => {
     if (v >= total && v > 0 && !out.includes(v) && out.length < 4) out.push(v);
   });
-  while (out.length < 4 && total > 0) out.push(out[out.length - 1] + 500);
+  while (out.length < 4 && total > 0) out.push(Math.ceil((out[out.length - 1] + 500) / 500) * 500);
   return out;
 }
 
@@ -136,6 +144,8 @@ export interface RetailCharge {
   items: RetailChargeItem[];
   method: 'CASH' | 'UPI' | 'CREDIT';
   creditCustomerId?: string;
+  /** Who a paid shop order is billed to. */
+  customerName?: string;
   isWholesale?: boolean;
   cashTendered?: number;
 }
@@ -145,9 +155,10 @@ export function chargeItemsFromCart(products: Product[], cart: Cart): RetailChar
   const all = entries(products);
   return Object.keys(cart)
     .filter((k) => cart[k] > 0)
-    .map((key) => {
-      const e = all.find((x) => x.key === key)!;
-      if (e.loose) return { key, productId: e.product.id, sellUnit: 'GRAM' as SellUnit, quantity: cart[key], loose: true };
-      return { key, packId: key, productId: e.product.id, sellUnit: 'UNIT' as SellUnit, quantity: cart[key], loose: false };
+    .flatMap((key): RetailChargeItem[] => {
+      const e = all.find((x) => x.key === key);
+      if (!e) return []; // deleted while it was in the bill; the total already leaves it out
+      if (e.loose) return [{ key, productId: e.product.id, sellUnit: 'GRAM' as SellUnit, quantity: cart[key], loose: true }];
+      return [{ key, packId: key, productId: e.product.id, sellUnit: 'UNIT' as SellUnit, quantity: cart[key], loose: false }];
     });
 }

@@ -50,6 +50,14 @@ export const Icon: React.FC<IconProps> = ({ name, size = 20, color = '#1C1B1A' }
           <Path d="M16 10a4 4 0 0 1-8 0" />
         </Svg>
       );
+    case 'package':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <Path d="M21 8 12 3 3 8v8l9 5 9-5Z" />
+          <Path d="m3 8 9 5 9-5" />
+          <Path d="M12 13v8" />
+        </Svg>
+      );
     case 'receipt':
       return (
         <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

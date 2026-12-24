@@ -3,6 +3,7 @@ import { View, Text, ScrollView, TextInput, TouchableOpacity, StyleSheet, Alert 
 import { Category } from '@floq/types';
 import { palette, fonts } from '../../theme';
 import { api } from '../../services/api';
+import { num } from '../../services/retail';
 
 /** Manual new-product form (the OCR camera flow is a post-beta follow-up). */
 export function NewProductScreen({
@@ -17,6 +18,8 @@ export function NewProductScreen({
   const [name, setName] = useState('');
   const [nameLocal, setNameLocal] = useState('');
   const [catId, setCatId] = useState(categories[0]?.id ?? '');
+  const [newShelf, setNewShelf] = useState('');
+  const [shelfOpen, setShelfOpen] = useState(categories.length === 0);
   const [loose, setLoose] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -32,30 +35,49 @@ export function NewProductScreen({
   const [costKg, setCostKg] = useState('');
   const [stockKg, setStockKg] = useState('');
 
-  const ready = name.trim() && catId && (loose ? perKg : size && price);
+  const ready = name.trim() && (shelfOpen ? newShelf.trim() : catId) && (loose ? perKg : size && price);
 
   const save = async () => {
     if (!ready || busy) return;
+    // Blank is fine for the optional ones; anything typed has to be a number.
+    const fields: [string, string, 'needed' | 'whole' | ''][] = loose
+      ? [['Price per kg', perKg, 'needed'], ['Buying price per kg', costKg, ''], ['In stock now', stockKg, '']]
+      : [['Your price', price, 'needed'], ['Wholesale', wholesale, ''], ['Buying price', cost, ''], ['Packs in a case', caseQty, 'whole'], ['In stock now', stock, 'whole']];
+    for (const [label, v, rule] of fields) {
+      const n = v.trim() ? num(v) : 0;
+      if (isNaN(n) || (rule === 'needed' && !(n > 0)) || (rule === 'whole' && !Number.isInteger(n))) {
+        return Alert.alert(`Check “${label}”`, rule === 'whole' ? 'Use a whole number, like 24.' : 'Use a number above 0, like 162.50.');
+      }
+    }
+    const or = (v: string) => (v.trim() ? num(v) || undefined : undefined);
     setBusy(true);
     try {
+      let shelf = catId;
+      if (shelfOpen) {
+        const same = categories.find((c) => c.name.toLowerCase() === newShelf.trim().toLowerCase());
+        shelf = same?.id || (await api.createCategory(newShelf.trim(), categories.length)).category.id;
+        // Kept, so a retry after a failed product save doesn't make the shelf twice.
+        setCatId(shelf);
+        setShelfOpen(false);
+      }
       await api.createRetailProduct({
         name: name.trim(),
         nameLocal: nameLocal.trim() || undefined,
-        categoryId: catId,
+        categoryId: shelf,
         isLoose: loose,
-        perKg: loose ? Number(perKg) : undefined,
-        stockGrams: loose ? Math.round((Number(stockKg) || 0) * 1000) : undefined,
+        perKg: loose ? num(perKg) : undefined,
+        stockGrams: loose ? Math.round((or(stockKg) || 0) * 1000) : undefined,
         dailyGrams: undefined,
-        costPerKg: loose && costKg ? Number(costKg) : undefined,
+        costPerKg: loose ? or(costKg) : undefined,
         pack: loose
           ? undefined
           : {
               size: size.trim(),
-              price: Number(price) || 0,
-              wholesalePrice: wholesale ? Number(wholesale) : undefined,
-              costPrice: cost ? Number(cost) : undefined,
-              stock: Number(stock) || 0,
-              caseQty: caseQty ? Number(caseQty) : undefined,
+              price: num(price),
+              wholesalePrice: or(wholesale),
+              costPrice: or(cost),
+              stock: or(stock) || 0,
+              caseQty: or(caseQty),
               dailyRate: 0,
             },
       });
@@ -71,22 +93,28 @@ export function NewProductScreen({
     <View style={styles.wrap}>
       <TouchableOpacity style={styles.back} onPress={onBack}><Text style={styles.backText}>← Stock</Text></TouchableOpacity>
       <Text style={styles.title}>New product</Text>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 24 }}>
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
         <Field label="Name" value={name} onChange={setName} placeholder="e.g. Coconut sugar" />
         <Field label="Local name (optional)" value={nameLocal} onChange={setNameLocal} placeholder="in your second language" />
 
         <View>
           <Text style={styles.fieldLabel}>Shelf</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }} keyboardShouldPersistTaps="handled">
             {categories.map((c) => {
-              const on = catId === c.id;
+              const on = !shelfOpen && catId === c.id;
               return (
-                <TouchableOpacity key={c.id} onPress={() => setCatId(c.id)} style={[styles.catChip, on && styles.catChipOn]}>
+                <TouchableOpacity key={c.id} onPress={() => { setCatId(c.id); setShelfOpen(false); }} style={[styles.catChip, on && styles.catChipOn]}>
                   <Text style={[styles.catText, on && styles.catTextOn]}>{c.name}</Text>
                 </TouchableOpacity>
               );
             })}
+            <TouchableOpacity onPress={() => setShelfOpen(true)} style={[styles.catChip, shelfOpen && styles.catChipOn]}>
+              <Text style={[styles.catText, shelfOpen && styles.catTextOn]}>+ New shelf</Text>
+            </TouchableOpacity>
           </ScrollView>
+          {shelfOpen ? (
+            <TextInput style={[styles.input, { marginTop: 8 }]} value={newShelf} onChangeText={setNewShelf} placeholder="Shelf name, e.g. Oils" placeholderTextColor={palette.neutral[500]} accessibilityLabel="Shelf name" />
+          ) : null}
         </View>
 
         <View style={styles.typeToggle}>
@@ -109,9 +137,10 @@ export function NewProductScreen({
             </View>
             <View style={styles.row2}>
               <Field label="Buying price ₹" value={cost} onChange={setCost} numeric half />
-              <Field label="Case size" value={caseQty} onChange={setCaseQty} numeric half />
+              <Field label="Packs in a case" value={caseQty} onChange={setCaseQty} numeric half />
             </View>
-            <Field label="In stock now (units)" value={stock} onChange={setStock} numeric />
+            <Field label="In stock now (packs)" value={stock} onChange={setStock} numeric />
+            <Text style={styles.hint}>Prices and stock are for one pack. “Packs in a case” lets shop orders count in cases; leave it blank if you don’t sell by the case.</Text>
           </>
         ) : (
           <>
@@ -154,6 +183,7 @@ function Field({
         style={styles.input}
         value={value}
         onChangeText={onChange}
+        accessibilityLabel={label}
         placeholder={placeholder}
         placeholderTextColor={palette.neutral[500]}
         keyboardType={numeric ? 'numeric' : 'default'}
@@ -178,6 +208,7 @@ const styles = StyleSheet.create({
   typeSegOn: { backgroundColor: palette.card },
   typeText: { fontFamily: fonts.semibold, fontSize: 14, color: palette.ink, textAlign: 'center' },
   typeTextOn: { fontFamily: fonts.heading, fontWeight: '800' },
+  hint: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20, color: palette.neutral[600] },
   row2: { flexDirection: 'row', gap: 10 },
   footer: { padding: 16 },
   saveBtn: { borderRadius: 14, minHeight: 60, backgroundColor: palette.highlight, alignItems: 'center', justifyContent: 'center' },

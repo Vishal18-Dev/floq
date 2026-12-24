@@ -87,6 +87,14 @@ export class OrderEngine {
       throw new Error(`Store not found with id: ${params.storeId}`);
     }
 
+    // Credit has to land on an account, or the money is never asked for.
+    if (params.paymentMethod === 'CREDIT') {
+      const account = params.creditCustomerId
+        ? await queryOne('SELECT id FROM credit_customers WHERE id = $1 AND store_id = $2', [params.creditCustomerId, params.storeId])
+        : null;
+      if (!account) throw new HttpError(400, 'CUSTOMER_NOT_FOUND', 'Pick the customer again. This account is not in your Dues list.');
+    }
+
     // 3. Fetch product snapshots
     const wholesale = !!params.isWholesale;
     let subtotal = 0;
@@ -198,7 +206,9 @@ export class OrderEngine {
     }
 
     const discount = params.discount || 0;
-    const total = Math.max(0, subtotal - discount);
+    // Paise add up with float dust (3 × 199.10); money is kept to the paisa.
+    subtotal = Math.round(subtotal * 100) / 100;
+    const total = Math.max(0, Math.round((subtotal - discount) * 100) / 100);
 
     // 4. Determine initial order status & payment status.
     // RETAIL stores have no kitchen queue: a counter sale is COMPLETED at charge
@@ -223,7 +233,7 @@ export class OrderEngine {
     const completedAt = initialStatus === 'COMPLETED' ? now : null;
 
     // Execute order creation in PostgreSQL transaction
-    return transaction(async (client) => {
+    const create = () => transaction(async (client) => {
       // 5. Generate ticket number inside transaction
       let ticketNumber = params.ticketNumber;
       if (!ticketNumber) {
@@ -231,9 +241,10 @@ export class OrderEngine {
         ticketNumber = ticketRes.ticketNumber;
       }
 
-      // 5b. Shop orders get the next bill number up front; counter sales get
-      // one only when a bill is shared (billService.ensureBillNumber).
-      const invoiceNumber: string | null = params.isWholesale ? await nextBillNumber(client, params.storeId) : null;
+      // 5b. Shop orders and credit sales get the next bill number up front, so
+      // money owed always has a bill to point at. Counter sales get one only
+      // when a bill is shared (billService.ensureBillNumber).
+      const invoiceNumber: string | null = params.isWholesale || params.paymentMethod === 'CREDIT' ? await nextBillNumber(client, params.storeId) : null;
 
       // 5c. QR orders: the exact UPI amount (total + a few paise, unique among
       // this store's open QR orders) and when an unpaid order lapses.
@@ -291,11 +302,21 @@ export class OrderEngine {
 
       // 7. Insert Order Items (with pack, unit and cost snapshot for retail)
       for (const item of computedItems) {
+        // Lock the shelf row first, so two phones selling the same item count in turn.
+        let stockTaken: number | null = null;
+        if (item.stock?.kind === 'pack') {
+          const row = (await client.query('SELECT stock FROM product_packs WHERE id = $1 FOR UPDATE', [item.stock.packId])).rows[0];
+          stockTaken = Math.min(item.stock.units, Math.max(0, Number(row?.stock ?? 0)));
+        } else if (item.stock?.kind === 'loose') {
+          const row = (await client.query('SELECT stock_grams FROM products WHERE id = $1 FOR UPDATE', [item.stock.productId])).rows[0];
+          stockTaken = Math.min(item.stock.grams, Math.max(0, Number(row?.stock_grams ?? 0)));
+        }
+
         await client.query(
           `INSERT INTO order_items (
             id, order_id, product_id, pack_id, sell_unit, product_name_snapshot,
-            unit_price_snapshot, cost_snapshot, quantity, modifiers_json, subtotal
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+            unit_price_snapshot, cost_snapshot, quantity, modifiers_json, subtotal, stock_taken
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
           [
             item.id,
             orderId,
@@ -308,6 +329,7 @@ export class OrderEngine {
             item.quantity,
             item.modifiersJson,
             item.itemSubtotal,
+            stockTaken,
           ]
         );
 
@@ -418,6 +440,91 @@ export class OrderEngine {
 
       return createdOrder;
     });
+
+    try {
+      return await create();
+    } catch (err: any) {
+      // The same sale sent twice at once (a retry crossing the first try): both
+      // passed the check above, one was saved, so hand that one back.
+      if (err?.code === '23505') {
+        const saved = await queryOne('SELECT id FROM orders WHERE store_id = $2 AND (id = $1 OR client_order_id = $3)', [orderId, params.storeId, clientOrderId]);
+        if (saved) return (await this.getOrderById(saved.id))!;
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Undo a shop's sale that was billed by mistake: the goods go back on the
+   * shelf, a credit bill comes off the customer's account, and the sale leaves
+   * the totals. The bill stays in the list as cancelled, so numbers have no gaps.
+   */
+  public async cancelRetailSale(orderId: string, storeId: string, actor: { id?: string; role?: string }): Promise<Order> {
+    await transaction(async (client) => {
+      const peek = (await client.query('SELECT credit_customer_id FROM orders WHERE id = $1 AND store_id = $2', [orderId, storeId])).rows[0];
+      const store = (await client.query('SELECT mode FROM stores WHERE id = $1', [storeId])).rows[0];
+      if (!peek || store?.mode !== 'RETAIL') throw new HttpError(404, 'SALE_NOT_FOUND', 'This sale was not found. Go back and refresh.');
+      // Account first, then the bill: the same order a payment locks them in.
+      const cust = peek.credit_customer_id
+        ? (await client.query('SELECT * FROM credit_customers WHERE id = $1 AND store_id = $2 FOR UPDATE', [peek.credit_customer_id, storeId])).rows[0]
+        : null;
+      const o = (await client.query('SELECT * FROM orders WHERE id = $1 FOR UPDATE', [orderId])).rows[0];
+      if (o.status === 'CANCELLED') return; // a second tap
+
+      const credit = o.pay_method === 'CREDIT';
+      if (credit && Number(o.amount_paid || 0) > 0) {
+        throw new HttpError(409, 'BILL_HAS_PAYMENT', 'Money was already received against this bill, so it can’t be cancelled.');
+      }
+      // An earlier day's cash is already counted.
+      if (!credit && o.business_date !== istBusinessDate()) {
+        throw new HttpError(409, 'DAY_IS_OVER', 'Only today’s paid sales can be cancelled. That day’s cash is already counted.');
+      }
+
+      const now = new Date().toISOString();
+      await client.query("UPDATE orders SET status = 'CANCELLED', cancelled_at = $1, cancellation_reason = $2 WHERE id = $3", [now, 'Cancelled by the shop', orderId]);
+
+      const items = (await client.query('SELECT * FROM order_items WHERE order_id = $1', [orderId])).rows as any[];
+      for (const it of items) {
+        const back = Number(it.stock_taken ?? it.quantity);
+        if (it.pack_id) await client.query('UPDATE product_packs SET stock = stock + $1::int WHERE id = $2 AND store_id = $3', [Math.round(back), it.pack_id, storeId]);
+        else if (it.sell_unit === 'GRAM') await client.query('UPDATE products SET stock_grams = COALESCE(stock_grams, 0) + $1::numeric WHERE id = $2 AND store_id = $3', [back, it.product_id, storeId]);
+      }
+
+      if (credit && cust) {
+        const total = Number(o.total);
+        await client.query(
+          `INSERT INTO dues_entries (id, store_id, customer_id, order_id, kind, amount, note, business_date, created_at)
+           VALUES ($1, $2, $3, $4, 'CHARGE', $5, 'Cancelled', $6, $7)`,
+          [crypto.randomUUID(), storeId, cust.id, orderId, -total, istBusinessDate(), now]
+        );
+        const owes = Math.max(0, Math.round((Number(cust.owes) - total) * 100) / 100);
+        const open = (
+          await client.query(
+            `SELECT total, amount_paid, created_at FROM orders
+             WHERE store_id = $1 AND credit_customer_id = $2 AND pay_method = 'CREDIT' AND status <> 'CANCELLED' AND amount_paid < total
+             ORDER BY created_at ASC`,
+            [storeId, cust.id]
+          )
+        ).rows as any[];
+        // More owed than the open bills add up to is an old balance: keep its age.
+        const billed = open.reduce((s, b) => s + Number(b.total) - Number(b.amount_paid), 0);
+        const oldest = owes <= 0 ? null : owes - billed > 0.005 ? cust.oldest_due_at : open[0].created_at;
+        await client.query('UPDATE credit_customers SET owes = $1, oldest_due_at = $2 WHERE id = $3', [owes, oldest, cust.id]);
+      }
+    });
+
+    await auditLogger.log({
+      actorId: actor.id || 'STAFF',
+      actorRole: (actor.role as any) || 'STAFF',
+      storeId,
+      action: 'ORDER_STATUS_CHANGED',
+      entityType: 'ORDER',
+      entityId: orderId,
+      details: { newStatus: 'CANCELLED', reason: 'Cancelled by the shop' },
+    });
+    const updated = (await this.getOrderById(orderId))!;
+    realtimeService.emit(storeId, { type: 'ORDER_UPDATED', order: updated, previousStatus: 'COMPLETED' });
+    return updated;
   }
 
   /**

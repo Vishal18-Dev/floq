@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { z } from 'zod';
 import { AuthenticatedRequest, requireRole } from '../middleware/auth';
 import { query, queryOne, execute } from '../../db';
+import { orderEngine } from '../../services/orderEngine';
 import { signLink, ensureBillNumber, applyPayment, billDue } from '../../services/billService';
 
 const router = Router();
@@ -10,13 +11,15 @@ const router = Router();
 const digits = (p: unknown) => String(p || '').replace(/\D/g, '').slice(-10);
 
 // GET /api/bills — every numbered bill and estimate, newest first, with what is
-// still owed. The app filters and searches this list itself.
+// still owed. The app filters and searches this list itself. With ?all=1 a shop
+// also gets sales that were never sent as a bill, so a wrong one can be found.
 router.get('/', requireRole('OWNER', 'MANAGER'), async (req: AuthenticatedRequest, res: Response, next) => {
   try {
+    const all = req.query.all === '1' && (await queryOne('SELECT mode FROM stores WHERE id = $1', [req.storeId]))?.mode === 'RETAIL';
     const orders = await query(
-      `SELECT o.id, o.invoice_number, o.total, o.amount_paid, o.pay_method, o.created_at, o.bill_to_name, o.credit_customer_id, c.name AS cust_name
+      `SELECT o.id, o.status, o.customer_name, o.invoice_number, o.total, o.amount_paid, o.pay_method, o.created_at, o.bill_to_name, o.credit_customer_id, c.name AS cust_name
        FROM orders o LEFT JOIN credit_customers c ON c.id = o.credit_customer_id
-       WHERE o.store_id = $1 AND o.invoice_number IS NOT NULL
+       WHERE o.store_id = $1 ${all ? '' : 'AND o.invoice_number IS NOT NULL'}
        ORDER BY o.created_at DESC LIMIT 300`,
       [req.storeId]
     );
@@ -29,12 +32,13 @@ router.get('/', requireRole('OWNER', 'MANAGER'), async (req: AuthenticatedReques
       ...orders.map((o: any) => ({
         kind: 'BILL' as const,
         id: o.id,
-        number: o.invoice_number,
-        name: o.bill_to_name || o.cust_name || undefined,
+        number: o.invoice_number || '',
+        name: o.bill_to_name || o.cust_name || o.customer_name || undefined,
         customerId: o.credit_customer_id || undefined,
         total: Number(o.total),
         due: billDue(o),
         payMethod: o.pay_method || undefined,
+        status: o.status === 'CANCELLED' ? 'CANCELLED' : undefined,
         createdAt: o.created_at,
         path: `/b/${signLink('b', o.id)}`,
       })),
@@ -103,6 +107,16 @@ router.post('/:orderId/share', async (req: AuthenticatedRequest, res: Response, 
   }
 });
 
+// POST /api/bills/:orderId/cancel — a sale billed by mistake.
+router.post('/:orderId/cancel', requireRole('OWNER', 'MANAGER'), async (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    const order = await orderEngine.cancelRetailSale(req.params.orderId, req.storeId!, { id: req.userId, role: req.userRole });
+    res.json({ order });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // GET /api/bills/contacts/:phone — what we remember about this number.
 router.get('/contacts/:phone', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
@@ -132,6 +146,10 @@ router.post('/:orderId/payments', requireRole('OWNER', 'MANAGER'), async (req: A
     }
     if (o.pay_method !== 'CREDIT' || !o.credit_customer_id) {
       res.status(400).json({ error: 'This bill was paid at the counter' });
+      return;
+    }
+    if (o.status === 'CANCELLED') {
+      res.status(400).json({ error: 'This bill was cancelled' });
       return;
     }
     const due = billDue(o);
@@ -224,13 +242,14 @@ router.post('/statements', requireRole('OWNER', 'MANAGER'), async (req: Authenti
 });
 
 // PUT /api/bills/numbering — where bill numbers carry on from (e.g. an old
-// bill book). Only forward, so no number is ever issued twice.
+// bill book). Once a bill has gone out only forward, so no number is ever issued twice.
 router.put('/numbering', requireRole('OWNER', 'MANAGER'), async (req: AuthenticatedRequest, res: Response, next) => {
   try {
     const nextNo = Number(req.body?.next);
     const cur = await queryOne('SELECT last_invoice_number FROM stores WHERE id = $1', [req.storeId]);
-    const last = Number(cur?.last_invoice_number ?? 0);
-    if (!Number.isInteger(nextNo) || nextNo > 99999999) {
+    const used = await queryOne('SELECT id FROM orders WHERE store_id = $1 AND invoice_number IS NOT NULL LIMIT 1', [req.storeId]);
+    const last = used ? Number(cur?.last_invoice_number ?? 0) : 0;
+    if (!Number.isInteger(nextNo) || nextNo < 1 || nextNo > 99999999) {
       res.status(400).json({ error: 'Enter a whole number' });
       return;
     }

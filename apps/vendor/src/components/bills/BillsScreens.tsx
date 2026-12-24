@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Alert, Linking, Image, ActivityIndicator } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import type { BillLayout, CreditCustomer } from '@floq/types';
+import { businessDate } from '@floq/utils';
 import { palette, fonts } from '../../theme';
 import { api, BillRow } from '../../services/api';
-import { INR } from '../../services/retail';
+import { INR, num, paisa } from '../../services/retail';
+import { useBack } from '../../hooks/useBack';
 import { useStoreStore } from '../../store/useStoreStore';
 import { useCustomersStore } from '../../store/useCustomersStore';
 import { SendSheet, openWhatsApp, s as sheet } from './SendSheet';
@@ -24,12 +26,15 @@ function Head({ title, onBack }: { title: string; onBack: () => void }) {
 
 function billStatus(b: BillRow): { text: string; tone: 'ok' | 'due' | 'muted' } {
   if (b.kind === 'ESTIMATE') return b.status === 'BILLED' ? { text: 'Estimate · billed', tone: 'muted' } : { text: 'Estimate', tone: 'muted' };
+  if (b.status === 'CANCELLED') return { text: 'Cancelled', tone: 'muted' };
   if (b.due <= 0) return { text: `Paid${b.payMethod && b.payMethod !== 'CREDIT' ? ` · ${b.payMethod === 'UPI' ? 'UPI' : 'Cash'}` : ''}`, tone: 'ok' };
   return b.due < b.total ? { text: `Part paid · ${INR(b.due)} left`, tone: 'due' } : { text: 'Unpaid', tone: 'due' };
 }
 
 /* ---------- 6m Bills and invoices ---------- */
-export function BillsScreen({ onBack, onMakeBill }: { onBack: () => void; onMakeBill: (e: { id: string; cart: Record<string, number> }) => void }) {
+const billName = (b: BillRow) => (b.kind === 'ESTIMATE' ? b.number : b.number ? `Bill ${b.number}` : 'Counter sale');
+
+export function BillsScreen({ onBack, onMakeBill, onCancelled }: { onBack: () => void; onCancelled: () => void; onMakeBill: (e: { id: string; cart: Record<string, number> }) => void }) {
   const shop = useStoreStore((x) => x.store?.name) || 'floq';
   const customers = useCustomersStore((x) => x.customers);
   const [bills, setBills] = useState<BillRow[] | null>(null);
@@ -40,9 +45,22 @@ export function BillsScreen({ onBack, onMakeBill }: { onBack: () => void; onMake
   const [paying, setPaying] = useState<BillRow | null>(null);
 
   const load = useCallback(() => {
-    api.getBills().then((r) => setBills(r.bills)).catch((e) => { setBills([]); Alert.alert('Could not load bills', e?.message || 'Try again.'); });
+    api.getBills().then((r) => setBills(r.bills)).catch((e) => { setBills((b) => b || []); Alert.alert('Could not load bills', e?.message || 'Try again.'); });
   }, []);
   useEffect(load, [load]);
+
+  const cancel = (b: BillRow) =>
+    Alert.alert(
+      `Cancel ${b.number ? `bill ${b.number}` : 'this sale'}?`,
+      `The items go back into stock and ${INR(b.total)} comes off ${b.payMethod === 'CREDIT' ? `${b.name || 'the customer'}’s dues` : `today’s sales. Give the ${b.payMethod === 'UPI' ? 'UPI money' : 'cash'} back to the customer yourself`}. This can’t be undone.`,
+      [
+        { text: 'Keep it', style: 'cancel' },
+        {
+          text: 'Cancel bill', style: 'destructive',
+          onPress: () => api.cancelBill(b.id).then(() => { load(); onCancelled(); }).catch((e) => Alert.alert('Not cancelled', e?.message || 'Try again.')),
+        },
+      ]
+    );
 
   const phoneOf = (b: BillRow) => b.phone || customers.find((c) => c.id === b.customerId)?.phone;
   const unpaid = (bills || []).filter((b) => b.kind === 'BILL' && b.due > 0);
@@ -83,7 +101,7 @@ export function BillsScreen({ onBack, onMakeBill }: { onBack: () => void; onMake
                 <TouchableOpacity style={st.rowTop} onPress={() => setOpen(isOpen ? null : b.id)} accessibilityRole="button">
                   <View style={{ flex: 1 }}>
                     <Text style={st.name} numberOfLines={1}>{b.name || 'Walk-in customer'}</Text>
-                    <Text style={st.sub}>{b.kind === 'ESTIMATE' ? b.number : `Bill ${b.number}`} · {dateLabel(b.createdAt)}</Text>
+                    <Text style={st.sub}>{billName(b)} · {dateLabel(b.createdAt)}</Text>
                   </View>
                   <View style={{ alignItems: 'flex-end', gap: 4 }}>
                     <Text style={st.amt}>{INR(b.total)}</Text>
@@ -92,9 +110,10 @@ export function BillsScreen({ onBack, onMakeBill }: { onBack: () => void; onMake
                 </TouchableOpacity>
                 {isOpen ? (
                   <View style={st.actions}>
-                    <Action label="Open" onPress={() => Linking.openURL(api.publicUrl(b.path))} />
-                    <Action label="Send" onPress={() => setSending(b)} />
+                    {b.number ? <Action label="Open" onPress={() => Linking.openURL(api.publicUrl(b.path)).catch(() => Alert.alert('Could not open the bill', 'Try again.'))} /> : null}
+                    {b.status !== 'CANCELLED' ? <Action label="Send" onPress={() => setSending(b)} /> : null}
                     {b.kind === 'BILL' && b.due > 0 ? <Action label="Record payment" strong onPress={() => setPaying(b)} /> : null}
+                    {canCancel(b) ? <Action label="Cancel bill" onPress={() => cancel(b)} /> : null}
                     {b.kind === 'ESTIMATE' && b.status !== 'BILLED' && b.cart ? <Action label="Make bill" strong onPress={() => onMakeBill({ id: b.id, cart: b.cart! })} /> : null}
                   </View>
                 ) : null}
@@ -107,7 +126,7 @@ export function BillsScreen({ onBack, onMakeBill }: { onBack: () => void; onMake
       {sending ? (
         <SendSheet
           title={sending.kind === 'ESTIMATE' ? 'Send the estimate' : 'Send the bill'}
-          heading={`${sending.kind === 'ESTIMATE' ? sending.number : `Bill ${sending.number}`} · ${billStatus(sending).text}`}
+          heading={`${billName(sending)} · ${billStatus(sending).text}`}
           amount={sending.total}
           defaultPhone={phoneOf(sending)}
           defaultName={sending.name}
@@ -127,6 +146,13 @@ export function BillsScreen({ onBack, onMakeBill }: { onBack: () => void; onMake
   );
 }
 
+/** Credit bills until money comes in, and paid sales on the day (the server has the final say). */
+function canCancel(b: BillRow): boolean {
+  if (b.kind !== 'BILL' || b.status === 'CANCELLED') return false;
+  if (b.payMethod === 'CREDIT') return b.due === b.total;
+  return businessDate(new Date(b.createdAt)) === businessDate();
+}
+
 function Action({ label, onPress, strong }: { label: string; onPress: () => void; strong?: boolean }) {
   return (
     <TouchableOpacity style={[st.action, strong && st.actionStrong]} onPress={onPress}>
@@ -139,11 +165,12 @@ function Action({ label, onPress, strong }: { label: string; onPress: () => void
 function RecordPaymentSheet({ bill, phone, onClose, onSaved }: { bill: BillRow; phone?: string; onClose: () => void; onSaved: () => void }) {
   const shop = useStoreStore((x) => x.store?.name) || 'floq';
   const loadCustomers = useCustomersStore((x) => x.loadCustomers);
-  const [amount, setAmount] = useState(String(Math.round(bill.due)));
+  const [amount, setAmount] = useState(String(paisa(bill.due)));
+  useBack(onClose);
   const [method, setMethod] = useState<'UPI' | 'CASH' | 'BANK'>('UPI');
   const [receipt, setReceipt] = useState(!!phone);
   const [busy, setBusy] = useState(false);
-  const amt = Number(amount) || 0;
+  const amt = num(amount) || 0;
   const valid = amt > 0 && amt <= bill.due;
 
   const save = async () => {
@@ -174,7 +201,7 @@ function RecordPaymentSheet({ bill, phone, onClose, onSaved }: { bill: BillRow; 
           <Text style={sheet.headAmt}>{INR(bill.due)}</Text>
         </View>
         <Text style={sheet.title}>Record payment</Text>
-        <TextInput style={sheet.input} value={amount} onChangeText={setAmount} keyboardType="number-pad" accessibilityLabel="Amount received" />
+        <TextInput style={sheet.input} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" accessibilityLabel="Amount received" />
         <View style={sheet.seg}>
           {(['UPI', 'CASH', 'BANK'] as const).map((m) => (
             <TouchableOpacity key={m} style={[sheet.segBtn, method === m && sheet.segOn]} onPress={() => setMethod(m)}>
@@ -188,6 +215,7 @@ function RecordPaymentSheet({ bill, phone, onClose, onSaved }: { bill: BillRow; 
             <Text style={sheet.note}>Send a receipt on WhatsApp with the new balance</Text>
           </TouchableOpacity>
         ) : null}
+        {!(amt > 0) ? <Text style={st.err}>Type the amount in numbers.</Text> : null}
         {!valid && amt > bill.due ? <Text style={st.err}>Only {INR(bill.due)} is left on this bill.</Text> : null}
         <TouchableOpacity style={[sheet.primary, (!valid || busy) && { opacity: 0.5 }]} onPress={save} disabled={!valid || busy}>
           <Text style={sheet.primaryText}>{busy ? '…' : `Mark ${INR(amt)} received`}</Text>

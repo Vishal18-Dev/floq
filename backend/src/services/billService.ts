@@ -55,10 +55,12 @@ export async function ensureBillNumber(storeId: string, orderId: string): Promis
 
 /* ---------- Payments ---------- */
 
+const paisa = (n: number) => Math.round(n * 100) / 100;
+
 /** What is still owed on a bill. Cash/UPI bills are paid at the counter. */
-export function billDue(o: { pay_method?: string; total: any; amount_paid?: any }): number {
-  if (o.pay_method !== 'CREDIT') return 0;
-  return Math.max(0, Number(o.total) - Number(o.amount_paid || 0));
+export function billDue(o: { pay_method?: string; status?: string; total: any; amount_paid?: any }): number {
+  if (o.pay_method !== 'CREDIT' || o.status === 'CANCELLED') return 0;
+  return Math.max(0, paisa(Number(o.total) - Number(o.amount_paid || 0)));
 }
 
 /**
@@ -73,7 +75,8 @@ export async function applyPayment(
   opts: { orderId?: string; method?: string; note?: string } = {}
 ) {
   return transaction(async (client) => {
-    const cust = (await client.query('SELECT * FROM credit_customers WHERE id = $1 AND store_id = $2', [customerId, storeId])).rows[0];
+    // Locked, so a double tap or two phones can't take the same money twice.
+    const cust = (await client.query('SELECT * FROM credit_customers WHERE id = $1 AND store_id = $2 FOR UPDATE', [customerId, storeId])).rows[0];
     if (!cust) return null;
     const owes = Number(cust.owes);
     const amount = amountIn == null ? owes : Math.min(Number(amountIn), owes);
@@ -90,7 +93,7 @@ export async function applyPayment(
     const open = (
       await client.query(
         `SELECT id, total, amount_paid, created_at FROM orders
-         WHERE store_id = $1 AND credit_customer_id = $2 AND pay_method = 'CREDIT' AND amount_paid < total
+         WHERE store_id = $1 AND credit_customer_id = $2 AND pay_method = 'CREDIT' AND status <> 'CANCELLED' AND amount_paid < total
          ORDER BY created_at ASC`,
         [storeId, customerId]
       )
@@ -101,16 +104,16 @@ export async function applyPayment(
     let left = amount;
     let firstUnpaid: string | null = null;
     for (const o of open) {
-      const due = Number(o.total) - Number(o.amount_paid);
+      const due = paisa(Number(o.total) - Number(o.amount_paid));
       const take = Math.min(left, due);
       if (take > 0) {
-        await client.query('UPDATE orders SET amount_paid = $1 WHERE id = $2', [Number(o.amount_paid) + take, o.id]);
-        left -= take;
+        await client.query('UPDATE orders SET amount_paid = $1 WHERE id = $2', [paisa(Number(o.amount_paid) + take), o.id]);
+        left = paisa(left - take);
       }
       if (take < due && (!firstUnpaid || o.created_at < firstUnpaid)) firstUnpaid = o.created_at;
     }
 
-    const newOwes = owes - amount;
+    const newOwes = paisa(owes - amount);
     await client.query('UPDATE credit_customers SET owes = $1, oldest_due_at = $2 WHERE id = $3', [
       newOwes,
       newOwes <= 0 ? null : firstUnpaid || cust.oldest_due_at,
@@ -126,12 +129,12 @@ const LABELS = {
   en: {
     bill: 'Bill', estimate: 'Estimate', statement: 'Statement', no: 'No.', billTo: 'Bill to', item: 'Item', qty: 'Qty',
     rate: 'Rate', amount: 'Amount', total: 'Total', paid: 'Paid', due: 'To pay', date: 'Date', what: 'What',
-    scan: 'Scan to pay', pay: 'Pay', opening: 'Balance before', save: 'Save as PDF', estNote: 'This is an estimate, not a bill.',
+    scan: 'Scan to pay', pay: 'Pay', opening: 'Balance before', cancelled: 'Cancelled', save: 'Save as PDF', estNote: 'This is an estimate, not a bill.',
   },
   hi: {
     bill: 'बिल', estimate: 'अनुमान', statement: 'खाते का विवरण', no: 'क्र.', billTo: 'ग्राहक', item: 'सामान', qty: 'मात्रा',
     rate: 'दर', amount: 'राशि', total: 'कुल', paid: 'भुगतान हुआ', due: 'बाकी', date: 'तारीख', what: 'विवरण',
-    scan: 'स्कैन करके भुगतान करें', pay: 'भुगतान करें', opening: 'पिछला बाकी', save: 'PDF सेव करें', estNote: 'यह अनुमान है, बिल नहीं।',
+    scan: 'स्कैन करके भुगतान करें', pay: 'भुगतान करें', opening: 'पिछला बाकी', cancelled: 'रद्द', save: 'PDF सेव करें', estNote: 'यह अनुमान है, बिल नहीं।',
   },
 };
 type LabelKey = keyof typeof LABELS.en;
@@ -269,14 +272,17 @@ export async function renderBill(orderId: string): Promise<string | null> {
   const total = Number(o.total);
   const due = billDue(o);
   const method = o.pay_method === 'UPI' ? 'UPI' : o.pay_method === 'CASH' ? 'Cash' : '';
-  const status = due > 0
+  const cancelled = o.status === 'CANCELLED';
+  const status = cancelled
+    ? `<span class="chip owe">${L('cancelled')}</span>`
+    : due > 0
     ? `<span class="chip owe">${L('due')} ${inr(due)}</span>`
     : `<span class="chip ok">${L('paid')}${method ? ` · ${method}` : ''}</span>`;
-  const billTo = o.bill_to_name || cust?.name;
+  const billTo = o.bill_to_name || cust?.name || o.customer_name;
   const discount = Number(o.discount) > 0 ? `<p class="muted">Discount ${inr(Number(o.discount))}</p>` : '';
   const body = `<h2>${L('bill')}</h2><p class="muted">${L('no')} ${esc(o.invoice_number)} · ${istDate(o.created_at)}</p>
 ${billTo ? `<p><span class="muted">${L('billTo')}</span><br><b>${esc(billTo)}</b></p>` : ''}
-${linesTable(lines, total, L)}${discount}<p>${status}</p>${await payBlock(shop, due, `Bill ${o.invoice_number}`, L)}`;
+${linesTable(lines, total, L)}${discount}<p>${status}</p>${cancelled ? '' : await payBlock(shop, due, `Bill ${o.invoice_number}`, L)}`;
   return page(shop, `${LABELS.en.bill} ${o.invoice_number}`, body, L);
 }
 
@@ -312,7 +318,7 @@ export async function renderStatement(id: string): Promise<string | null> {
   if (period === 'unpaid') {
     const open = await query(
       `SELECT invoice_number, total, amount_paid, created_at FROM orders
-       WHERE store_id = $1 AND credit_customer_id = $2 AND pay_method = 'CREDIT' AND amount_paid < total ORDER BY created_at ASC`,
+       WHERE store_id = $1 AND credit_customer_id = $2 AND pay_method = 'CREDIT' AND status <> 'CANCELLED' AND amount_paid < total ORDER BY created_at ASC`,
       [cust.store_id, customerId]
     );
     const billsDue = open.reduce((s: number, o: any) => s + Number(o.total) - Number(o.amount_paid), 0);
@@ -343,7 +349,7 @@ export async function renderStatement(id: string): Promise<string | null> {
     );
     rows = entries.map((d: any) => ({
       date: dayMonth(`${d.business_date}T12:00:00+05:30`),
-      what: d.kind === 'CHARGE' ? `${L('bill')} ${d.invoice_number || d.note || ''}`.trim() : `${L('paid')}${d.note ? ` · ${d.note}` : ''}`,
+      what: d.kind === 'CHARGE' ? `${L('bill')} ${d.invoice_number || d.note || ''}${Number(d.amount) < 0 ? ` · ${L('cancelled')}` : ''}`.trim() : `${L('paid')}${d.note ? ` · ${d.note}` : ''}`,
       ...(Number(d.amount) >= 0 ? { charge: Number(d.amount) } : { paid: -Number(d.amount) }),
     }));
     heading = new Date(`${from}T12:00:00+05:30`).toLocaleString('en-IN', { month: 'long', year: 'numeric' });

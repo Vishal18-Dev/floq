@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { AuthenticatedRequest, requireRole } from '../middleware/auth';
 import { query, queryOne, execute } from '../../db';
 import crypto from 'crypto';
+import { HttpError } from '../middleware/errorHandler';
 import { applyPayment } from '../../services/billService';
 
 const router = Router();
@@ -26,6 +27,14 @@ function mapCustomer(c: any) {
   };
 }
 
+/** A typed amount: blank is undefined, anything that isn't a sensible number is refused. */
+function amountOf(v: unknown, what: string, max = 100000000): number | undefined {
+  if (v === undefined || v === null || v === '') return undefined;
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0 || n > max) throw new HttpError(400, 'BAD_AMOUNT', `Check the ${what}. Use numbers only.`);
+  return Math.round(n * 100) / 100;
+}
+
 // GET /api/retail/customers — credit accounts (shops + regulars) with balances.
 router.get('/customers', requireRole('OWNER', 'MANAGER'), async (req: AuthenticatedRequest, res: Response, next) => {
   try {
@@ -43,6 +52,8 @@ router.get('/customers', requireRole('OWNER', 'MANAGER'), async (req: Authentica
 router.post('/customers', requireRole('OWNER', 'MANAGER'), async (req: AuthenticatedRequest, res: Response, next) => {
   try {
     const { name, kind, phone, creditLimit } = req.body || {};
+    // What they already owed before floq. It has no bill, so statements show it as the balance before.
+    const owes = amountOf(req.body?.owes, 'amount they already owe') || 0;
     if (!name || typeof name !== 'string') {
       res.status(400).json({ error: 'name is required' });
       return;
@@ -50,18 +61,56 @@ router.post('/customers', requireRole('OWNER', 'MANAGER'), async (req: Authentic
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
     // No limit given → the store's "Limit for new customers" from Settings.
-    let limit = Number(creditLimit) || 0;
-    if (!limit) {
+    const given = amountOf(creditLimit, 'credit limit');
+    let limit = given ?? 0;
+    if (given === undefined) {
       const s = await queryOne('SELECT default_credit_limit FROM store_settings WHERE store_id = $1', [req.storeId]);
       limit = Number(s?.default_credit_limit) || 0;
     }
     await query(
-      `INSERT INTO credit_customers (id, store_id, name, kind, phone, credit_limit, owes, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, 0, $7)`,
-      [id, req.storeId, name, kind === 'SHOP' ? 'SHOP' : 'REGULAR', phone || null, limit, now]
+      `INSERT INTO credit_customers (id, store_id, name, kind, phone, credit_limit, owes, oldest_due_at, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [id, req.storeId, name, kind === 'SHOP' ? 'SHOP' : 'REGULAR', phone || null, limit, owes, owes > 0 ? now : null, now]
     );
     const created = await queryOne('SELECT * FROM credit_customers WHERE id = $1', [id]);
     res.status(201).json({ customer: mapCustomer(created) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PATCH /api/retail/customers/:id — fix a name or number, or set their limit (0 = no limit).
+router.patch('/customers/:id', requireRole('OWNER', 'MANAGER'), async (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    const b = req.body || {};
+    const cur = await queryOne('SELECT * FROM credit_customers WHERE id = $1 AND store_id = $2', [req.params.id, req.storeId]);
+    if (!cur) throw new HttpError(404, 'CUSTOMER_NOT_FOUND', 'This customer was not found. Go back and refresh.');
+    const name = b.name !== undefined ? String(b.name).trim() : cur.name;
+    if (!name) throw new HttpError(400, 'NAME_NEEDED', 'Enter the customer’s name.');
+    await execute('UPDATE credit_customers SET name = $1, phone = $2, kind = $3, credit_limit = $4 WHERE id = $5 AND store_id = $6', [
+      name,
+      b.phone !== undefined ? String(b.phone).trim() || null : cur.phone,
+      b.kind === 'SHOP' || b.kind === 'REGULAR' ? b.kind : cur.kind,
+      b.creditLimit !== undefined ? amountOf(b.creditLimit, 'credit limit') || 0 : cur.credit_limit,
+      req.params.id,
+      req.storeId,
+    ]);
+    res.json({ customer: mapCustomer(await queryOne('SELECT * FROM credit_customers WHERE id = $1', [req.params.id])) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// DELETE /api/retail/customers/:id — an account added by mistake. One with bills or payments stays.
+router.delete('/customers/:id', requireRole('OWNER', 'MANAGER'), async (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    const used =
+      (await queryOne('SELECT id FROM dues_entries WHERE customer_id = $1 AND store_id = $2 LIMIT 1', [req.params.id, req.storeId])) ||
+      (await queryOne('SELECT id FROM orders WHERE credit_customer_id = $1 AND store_id = $2 LIMIT 1', [req.params.id, req.storeId]));
+    if (used) throw new HttpError(409, 'CUSTOMER_IN_USE', 'This customer has bills or payments, so the account is kept for your records.');
+    const changes = await execute('DELETE FROM credit_customers WHERE id = $1 AND store_id = $2', [req.params.id, req.storeId]);
+    if (!changes) throw new HttpError(404, 'CUSTOMER_NOT_FOUND', 'This customer was not found. Go back and refresh.');
+    res.json({ success: true });
   } catch (err) {
     next(err);
   }
@@ -79,7 +128,9 @@ router.post('/customers/:id/paid', requireRole('OWNER', 'MANAGER'), async (req: 
       res.status(404).json({ error: 'Customer not found' });
       return;
     }
-    const amount = req.body?.amount != null ? Number(req.body.amount) : null;
+    const amount = req.body?.amount != null ? amountOf(req.body.amount, 'amount received') ?? null : null;
+    if (amount === 0) throw new HttpError(400, 'BAD_AMOUNT', 'Enter the amount received.');
+    if (amount != null && amount > Number(cust.owes)) throw new HttpError(400, 'TOO_MUCH', `They owe only ₹${Number(cust.owes)}.`);
     const method = ['UPI', 'CASH', 'BANK'].includes(req.body?.method) ? req.body.method : undefined;
     const updated = await applyPayment(req.storeId!, cust.id, amount, { method, note: req.body?.note });
     res.json({ customer: mapCustomer(updated) });
@@ -99,6 +150,10 @@ router.post('/products', requireRole('OWNER', 'MANAGER'), async (req: Authentica
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
     const isLoose = !!b.isLoose;
+    // A product saved without a price would sell for nothing.
+    if (!((isLoose ? amountOf(b.perKg, 'price per kg') : amountOf(b.pack?.price, 'price'))! > 0)) {
+      throw new HttpError(400, 'PRICE_NEEDED', 'Enter a selling price above 0.');
+    }
     await query(
       `INSERT INTO products (id, store_id, category_id, name, name_local, price, is_available, sort_order, station, is_loose, per_kg, stock_grams, daily_grams, cost_per_kg, created_at, updated_at)
        VALUES ($1, $2, $3, $4, $5, $6, true, 0, 'PACKAGED', $7, $8, $9, $10, $11, $12, $12)`,
@@ -220,6 +275,23 @@ router.post('/stock/receive', async (req: AuthenticatedRequest, res: Response, n
         if (!cur) continue;
         await execute('UPDATE products SET stock_grams = COALESCE(stock_grams, 0) + $1 WHERE id = $2', [Number(l.qty), l.productId]);
       }
+    }
+    res.json({ success: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/retail/stock/count — what is really on the shelf after counting:
+// fixes a mistyped delivery, breakage or loss. Packs in units, loose in grams.
+router.post('/stock/count', requireRole('OWNER', 'MANAGER'), async (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    const lines: { packId?: string; productId?: string; qty: number }[] = req.body?.lines || [];
+    for (const l of lines) {
+      const qty = amountOf(l.qty, 'count');
+      if (qty === undefined) continue;
+      if (l.packId) await execute('UPDATE product_packs SET stock = $1 WHERE id = $2 AND store_id = $3', [Math.round(qty), l.packId, req.storeId]);
+      else if (l.productId) await execute('UPDATE products SET stock_grams = $1 WHERE id = $2 AND store_id = $3 AND is_loose = true', [qty, l.productId, req.storeId]);
     }
     res.json({ success: true });
   } catch (err) {

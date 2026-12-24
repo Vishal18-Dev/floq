@@ -9,12 +9,14 @@ interface CustomersState {
   /** Optimistically charge a credit sale to an account (the server has already
    *  recorded it via the order); keeps Dues in sync without a reload. */
   applyCharge: (customerId: string, amount: number) => void;
-  /** Settle a balance — calls the API, then updates locally. */
-  markPaid: (customerId: string, method: 'CASH' | 'UPI') => Promise<void>;
-  addCustomer: (data: { name: string; kind: 'SHOP' | 'REGULAR'; phone?: string; creditLimit?: number }) => Promise<CreditCustomer>;
+  /** Money received, all of what they owe or part of it. */
+  markPaid: (customerId: string, method: 'CASH' | 'UPI', amount: number) => Promise<void>;
+  updateCustomer: (customerId: string, data: { name?: string; kind?: 'SHOP' | 'REGULAR'; phone?: string; creditLimit?: number }) => Promise<void>;
+  removeCustomer: (customerId: string) => Promise<void>;
+  addCustomer: (data: { name: string; kind: 'SHOP' | 'REGULAR'; phone?: string; creditLimit?: number; owes?: number }) => Promise<CreditCustomer>;
 }
 
-export const useCustomersStore = create<CustomersState>((set, get) => ({
+export const useCustomersStore = create<CustomersState>((set) => ({
   customers: [],
   isLoading: false,
 
@@ -39,17 +41,20 @@ export const useCustomersStore = create<CustomersState>((set, get) => ({
     }));
   },
 
-  markPaid: async (customerId, method) => {
-    // Optimistic: clear the balance now, roll back if the server rejects.
-    const prev = get().customers;
-    set({ customers: prev.map((c) => (c.id === customerId ? { ...c, owes: 0, oldestDueAt: undefined } : c)) });
-    try {
-      const res = await api.markCustomerPaid(customerId, method);
-      set((s) => ({ customers: s.customers.map((c) => (c.id === customerId ? res.customer : c)) }));
-    } catch {
-      set({ customers: prev });
-      throw new Error('Could not record the payment');
-    }
+  // Money: the balance changes only once the server has it.
+  markPaid: async (customerId, method, amount) => {
+    const res = await api.markCustomerPaid(customerId, method, amount);
+    set((s) => ({ customers: s.customers.map((c) => (c.id === customerId ? res.customer : c)) }));
+  },
+
+  updateCustomer: async (customerId, data) => {
+    const res = await api.updateCustomer(customerId, data);
+    set((s) => ({ customers: s.customers.map((c) => (c.id === customerId ? res.customer : c)) }));
+  },
+
+  removeCustomer: async (customerId) => {
+    await api.deleteCustomer(customerId);
+    set((s) => ({ customers: s.customers.filter((c) => c.id !== customerId) }));
   },
 
   addCustomer: async (data) => {

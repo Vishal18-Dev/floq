@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, SafeAreaView, StatusBar, StyleSheet, Platform, ActivityIndicator, TouchableOpacity, Image, AppState } from 'react-native';
+import { View, Text, SafeAreaView, StatusBar, StyleSheet, Platform, ActivityIndicator, TouchableOpacity, Image, AppState, BackHandler } from 'react-native';
 import { Order, OrderStatus, PaymentMethod } from '@floq/types';
 
 import { Header } from './components/layout/Header';
@@ -42,6 +42,8 @@ import { useOrdersStore } from './store/useOrdersStore';
 import { useCatalogStore } from './store/useCatalogStore';
 import { useCustomersStore } from './store/useCustomersStore';
 import { RetailCharge, isOverdue } from './services/retail';
+import { BackScope } from './hooks/useBack';
+import { useKeyboardPad } from './hooks/useKeyboardPad';
 
 const PLAY_402_MESSAGE = 'Subscription ended. New sales are paused.';
 import { formatINR } from '@floq/utils';
@@ -83,9 +85,31 @@ export default function App() {
   const [paymentPending, setPaymentPending] = useState(false);
   // Bills screens open over the current tab; an estimate can be turned into a bill on Sell.
   const [billsView, setBillsView] = useState<null | 'bills' | 'setup' | 'layout'>(null);
+  const [layoutFrom, setLayoutFrom] = useState<null | 'setup'>(null); // where Bill layout goes back to
   const [profileOpen, setProfileOpen] = useState(false);
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [estimateToBill, setEstimateToBill] = useState<{ id: string; cart: Record<string, number> } | null>(null);
+
+  const keyboard = useKeyboardPad();
+
+  // Android's back button steps back through floq (sheets and screens inside a
+  // tab answer first, see useBack) and only leaves the app from the counter.
+  const goBack = React.useRef<() => boolean>(() => false);
+  goBack.current = () => {
+    if (!isAuthenticated || isLocked || needsPinSetup) return false;
+    if (profileOpen) setProfileOpen(false);
+    else if (peopleOpen) setPeopleOpen(false);
+    else if (billsView === 'layout') setBillsView(layoutFrom);
+    else if (billsView) setBillsView(null);
+    else if (showSubscribe) setShowSubscribe(false);
+    else if (activeTab !== 'SELL') setActiveTab('SELL');
+    else return false;
+    return true;
+  };
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => goBack.current());
+    return () => sub.remove();
+  }, []);
 
   const mode = store?.mode || 'FOOD';
   const isFood = mode === 'FOOD';
@@ -183,17 +207,19 @@ export default function App() {
   }, [isAuthenticated, loadAll, refreshMe, upsertOrder]);
 
   // Fixes reach the counter without two restarts: fetch a waiting update on
-  // launch, then switch to it the next time the app comes back to the front
-  // (never in the middle of a bill on screen).
+  // launch, then switch to it when the app comes back after 5 minutes away. A
+  // quick hop to WhatsApp, a UPI app or the SMS code must not lose the screen.
   useEffect(() => {
     if (__DEV__ || !Updates.isEnabled) return;
     let ready = false;
+    let leftAt = 0;
     Updates.checkForUpdateAsync()
       .then((r) => (r.isAvailable ? Updates.fetchUpdateAsync() : null))
       .then((f) => { if (f?.isNew) ready = true; })
       .catch(() => {});
     const sub = AppState.addEventListener('change', (st) => {
-      if (st === 'active' && ready) Updates.reloadAsync().catch(() => {});
+      if (st === 'background') leftAt = Date.now();
+      if (st === 'active' && ready && leftAt && Date.now() - leftAt > 5 * 60_000) Updates.reloadAsync().catch(() => {});
     });
     return () => sub.remove();
   }, []);
@@ -379,6 +405,7 @@ export default function App() {
           paymentMethod: charge.method,
           immediatePayment: charge.method !== 'CREDIT',
           creditCustomerId: charge.creditCustomerId,
+          customerName: charge.customerName,
           isWholesale: charge.isWholesale,
           cashTendered: charge.cashTendered,
         });
@@ -478,7 +505,7 @@ export default function App() {
     : null;
   if (authGate) {
     return (
-      <View style={styles.authShell}>
+      <View style={[styles.authShell, { paddingBottom: keyboard.pad }]} onLayout={keyboard.onLayout}>
         <StatusBar barStyle="dark-content" backgroundColor={palette.bg} />
         {authGate}
       </View>
@@ -493,7 +520,7 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <SafeAreaView style={styles.app}>
+      <SafeAreaView style={[styles.app, { paddingBottom: keyboard.pad }]} onLayout={keyboard.onLayout}>
         <StatusBar barStyle="dark-content" backgroundColor={palette.bg} />
         <Header
           storeName={store?.name || 'FLOQ'}
@@ -505,9 +532,26 @@ export default function App() {
           onOpenToday={() => setActiveTab('DAY')}
         />
 
-        {IS_PLAY_BUILD ? null : <SubscriptionBanner subscription={subscription} onPress={() => setActiveTab('SELL')} />}
+        {IS_PLAY_BUILD ? null : <SubscriptionBanner subscription={subscription} onPress={() => setShowSubscribe(true)} />}
 
         <View style={styles.main}>
+          {/* The counter stays mounted behind the other tabs, so a half-made bill
+              is still there after a look at Stock or Dues. */}
+          {mode === 'RETAIL' && !(subscription && !subscription.canSell) ? (
+            <View style={activeTab === 'SELL' && !showSubscribe ? styles.main : styles.behind}>
+              <BackScope.Provider value={activeTab === 'SELL' && !showSubscribe && !billsView}>
+                <RetailSellScreen
+                  products={products}
+                  categories={categories}
+                  settings={settings}
+                  customers={customers}
+                  onCharge={createRetailSale}
+                  estimate={estimateToBill}
+                  onEstimateUsed={() => setEstimateToBill(null)}
+                />
+              </BackScope.Provider>
+            </View>
+          ) : null}
           {showSubscribe && subscription && !IS_PLAY_BUILD ? (
             <SubscribeScreen subscription={subscription} pending={paymentPending} onPendingChange={setPaymentPending} onSubmitted={loadSubscription} onClose={() => setShowSubscribe(false)} />
           ) : (
@@ -523,17 +567,7 @@ export default function App() {
           {activeTab === 'SELL' && (
             subscription && !subscription.canSell ? (
               IS_PLAY_BUILD ? <SubscriptionInactive /> : <SubscribeScreen subscription={subscription} pending={paymentPending} onPendingChange={setPaymentPending} onSubmitted={loadSubscription} />
-            ) : mode === 'RETAIL' ? (
-              <RetailSellScreen
-                products={products}
-                categories={categories}
-                settings={settings}
-                customers={customers}
-                onCharge={createRetailSale}
-                estimate={estimateToBill}
-                onEstimateUsed={() => setEstimateToBill(null)}
-              />
-            ) : (
+            ) : mode === 'RETAIL' ? null : (
               <SellScreen
                 products={products}
                 categories={categories}
@@ -581,7 +615,7 @@ export default function App() {
               onManageSubscription={() => setShowSubscribe(true)}
               onLogout={logout}
               onBack={() => setActiveTab('SELL')}
-              onBills={(v) => setBillsView(v)}
+              onBills={(v) => { setLayoutFrom(null); setBillsView(v); }}
               onProfile={() => setProfileOpen(true)}
               onPeople={() => setPeopleOpen(true)}
             />
@@ -591,21 +625,22 @@ export default function App() {
           {billsView === 'bills' ? (
             <BillsScreen
               onBack={() => setBillsView(null)}
+              onCancelled={() => { loadCatalog(); loadFigures(); }}
               onMakeBill={(e) => { setEstimateToBill({ ...e }); setBillsView(null); setActiveTab('SELL'); }}
             />
           ) : null}
           {billsView === 'setup' ? (
-            <BillSetupScreen onBack={() => setBillsView(null)} onLayout={() => setBillsView('layout')} onBills={() => setBillsView('bills')} onProfile={() => setProfileOpen(true)} />
+            <BillSetupScreen onBack={() => setBillsView(null)} onLayout={() => { setLayoutFrom('setup'); setBillsView('layout'); }} onBills={() => setBillsView('bills')} onProfile={() => setProfileOpen(true)} />
           ) : null}
-          {billsView === 'layout' ? <BillLayoutScreen onBack={() => setBillsView('setup')} /> : null}
+          {billsView === 'layout' ? <BillLayoutScreen onBack={() => setBillsView(layoutFrom)} /> : null}
           {peopleOpen ? <PeopleScreen onBack={() => setPeopleOpen(false)} /> : null}
           {profileOpen ? <ProfileScreen onBack={() => setProfileOpen(false)} /> : null}
         </View>
 
-        {activeTab !== 'SETTINGS' && (
+        {activeTab !== 'SETTINGS' && !keyboard.open && (
           <BottomNav
             activeTab={activeTab}
-            onChangeTab={setActiveTab}
+            onChangeTab={(tab) => { setShowSubscribe(false); setBillsView(null); setProfileOpen(false); setPeopleOpen(false); setActiveTab(tab); }}
             mode={mode}
             queueCount={queueCount}
             overdueCount={customers.filter(isOverdue).length}
@@ -621,7 +656,7 @@ export default function App() {
 }
 
 /** Slim bar shown when the trial is nearly up or the subscription has lapsed.
- *  Tapping it jumps to the Sell tab, which shows the Subscribe paywall. */
+ *  Tapping it opens the Subscribe screen. */
 function SubscriptionBanner({ subscription, onPress }: { subscription: SubscriptionStatus | null; onPress: () => void }) {
   const { t } = useT();
   if (!subscription) return null;
@@ -670,6 +705,7 @@ const styles = StyleSheet.create({
   app: { flex: 1, backgroundColor: palette.bg },
   authShell: { flex: 1, backgroundColor: palette.bg, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight ?? 24 : 0 },
   main: { flex: 1, backgroundColor: palette.bg },
+  behind: { display: 'none' },
   qrStrip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: 16, marginTop: 8, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, backgroundColor: palette.ink },
   qrStripText: { flex: 1, color: '#FFFFFF', fontFamily: fonts.semibold, fontSize: 15, marginRight: 8 },
   qrStripCta: { color: palette.highlight, fontFamily: fonts.semibold, fontSize: 14 },
