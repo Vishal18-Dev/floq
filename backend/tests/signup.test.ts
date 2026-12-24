@@ -49,6 +49,23 @@ describe('Self-serve signup', () => {
     expect(products.body.categories.length).toBe(1);
   });
 
+  it('opens a shop in Kannada and announces in Kannada', async () => {
+    const res = await request(app).post('/api/signup').send({
+      idToken: 'fake', storeName: 'Udupi Stores', mode: 'RETAIL', storeType: 'GROCERY', secondaryLanguage: 'kn', pin: '4455',
+    });
+    expect(res.status).toBe(201);
+    const as = (r: request.Test) => r.set('Authorization', `Bearer ${res.body.token}`).set('x-store-id', res.body.storeIds[0]);
+    const { settings } = (await as(request(app).get('/api/stores/current'))).body;
+    expect(settings.secondaryLanguage).toBe('kn');
+    expect(settings.voiceLanguage).toBe('kn-IN');
+
+    // An existing shop switching to it from Settings.
+    await as(request(app).patch('/api/stores/settings')).send({ secondaryLanguage: 'ta' });
+    const back = await as(request(app).patch('/api/stores/settings')).send({ secondaryLanguage: 'kn' });
+    expect(back.status).toBe(200);
+    expect((await as(request(app).get('/api/stores/current'))).body.settings.secondaryLanguage).toBe('kn');
+  });
+
   it('rejects a second signup for the same number (account exists)', async () => {
     const body = { idToken: 'fake', storeName: 'Dup', mode: 'RETAIL', storeType: 'GROCERY', pin: '4455' };
     const first = await request(app).post('/api/signup').send(body);

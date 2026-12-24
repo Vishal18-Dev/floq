@@ -158,4 +158,9 @@ export const VOICE_TEMPLATES = {
     ready: (ticket: string) => `டோக்கன் ${ticket} தயார்.`,
     delayed: (ticket: string, minutes: number) => `டோக்கன் ${ticket} ${minutes} நிமிடங்கள் காத்திருக்கிறது.`,
   },
+  'kn-IN': {
+    newOrder: (ticket: string, itemsSummary: string) => `ಟೋಕನ್ ${ticket}. ${itemsSummary}.`,
+    ready: (ticket: string) => `ಟೋಕನ್ ${ticket} ಸಿದ್ಧವಾಗಿದೆ.`,
+    delayed: (ticket: string, minutes: number) => `ಟೋಕನ್ ${ticket} ${minutes} ನಿಮಿಷಗಳಿಂದ ಕಾಯುತ್ತಿದೆ.`,
+  },
 };

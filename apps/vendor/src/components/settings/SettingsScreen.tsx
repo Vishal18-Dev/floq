@@ -21,8 +21,8 @@ import type { ServicePrefs, StoreSettings } from '@floq/types';
 // behind them yet (bill printer, scale, GST invoices, WhatsApp reminders…) are
 // left out rather than shown as dead switches.
 
-const LANGS: [SecondaryLanguage, string][] = [['ta', 'தமிழ்'], ['hi', 'हिन्दी'], ['mr', 'मराठी'], ['none', 'English only']];
-const LANG_NAME: Record<SecondaryLanguage, string> = { ta: 'Tamil', hi: 'Hindi', mr: 'Marathi', none: '' };
+const LANGS: [SecondaryLanguage, string][] = [['ta', 'தமிழ்'], ['hi', 'हिन्दी'], ['mr', 'मराठी'], ['kn', 'ಕನ್ನಡ'], ['none', 'English only']];
+const LANG_NAME: Record<SecondaryLanguage, string> = { ta: 'Tamil', hi: 'Hindi', mr: 'Marathi', kn: 'Kannada', none: '' };
 const TERMS = [7, 15, 30];
 const LIMITS = [0, 2000, 5000, 25000]; // 0 = no limit
 
@@ -116,6 +116,7 @@ export function SettingsScreen({ onManageItems, onManageSubscription, onLogout, 
             <RowText title="Bill and screen language" sub="English always shows. Product names and bills add this language." />
             <Segmented
               label="Bill and screen language"
+              wrap
               options={LANGS.map(([v, l]) => ({ value: v, label: l }))}
               value={lang}
               onChange={(v) => save({ secondaryLanguage: v }, v === 'none' ? 'Bills and screens now show English only.' : `Bills and screens now show English and ${LANG_NAME[v]}.`)}
@@ -312,15 +313,15 @@ function RowText({ title, sub }: { title: string; sub: string }) {
   );
 }
 
-function Segmented<T extends string | number>({ label, options, value, onChange }: { label: string; options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+function Segmented<T extends string | number>({ label, options, value, onChange, wrap }: { wrap?: boolean; label: string; options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
   return (
-    <View style={styles.seg} accessibilityLabel={label}>
+    <View style={[styles.seg, wrap && styles.segWrap]} accessibilityLabel={label}>
       {options.map((o) => {
         const on = o.value === value;
         return (
           <TouchableOpacity
             key={String(o.value)}
-            style={[styles.segBtn, on && styles.segBtnOn]}
+            style={[styles.segBtn, wrap && styles.segBtnWrap, on && styles.segBtnOn]}
             accessibilityRole="button"
             accessibilityState={{ selected: on }}
             onPress={() => { if (!on) onChange(o.value); }}
@@ -579,8 +580,11 @@ const styles = StyleSheet.create({
   saveText: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 16, color: palette.onHighlight },
   seg: { borderRadius: 8, flexDirection: 'row', padding: 4, gap: 4, backgroundColor: palette.surface },
   segBtn: { borderRadius: 8, flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  segWrap: { flexWrap: 'wrap' },
+  segBtnWrap: { flexGrow: 1, flexShrink: 0, flexBasis: '30%' },
   segBtnOn: { backgroundColor: palette.card, shadowColor: palette.ink, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.14, shadowRadius: 2, elevation: 1 },
-  segText: { fontFamily: fonts.body, fontSize: 16, color: palette.ink },
+  // Tall enough for Kannada and Tamil letters that hang below the line.
+  segText: { fontFamily: fonts.body, fontSize: 16, lineHeight: 28, color: palette.ink },
   segTextOn: { fontFamily: fonts.heading, fontWeight: '800' },
   track: { width: 52, height: 32, borderRadius: 14, justifyContent: 'center' },
   trackOn: { backgroundColor: palette.ink },

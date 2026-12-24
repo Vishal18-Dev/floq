@@ -332,11 +332,11 @@ export interface QueueTicket {
   completedAt?: string | null;
 }
 
-export type VoiceLanguage = 'en-IN' | 'hi-IN' | 'mr-IN' | 'ta-IN';
+export type VoiceLanguage = 'en-IN' | 'hi-IN' | 'mr-IN' | 'ta-IN' | 'kn-IN';
 export type VoiceVerbosity = 'BRIEF' | 'DETAILED';
 
 /** Second language shown alongside English throughout the UI. */
-export type SecondaryLanguage = 'ta' | 'hi' | 'mr' | 'none';
+export type SecondaryLanguage = 'ta' | 'hi' | 'mr' | 'kn' | 'none';
 
 export interface StoreSettings {
   id: string;

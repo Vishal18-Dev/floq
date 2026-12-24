@@ -97,6 +97,7 @@ export const LANG_OPTIONS: { key: OnbLang; label: string }[] = [
   { key: 'hi', label: 'हिन्दी' },
   { key: 'ta', label: 'தமிழ்' },
   { key: 'mr', label: 'मराठी' },
+  { key: 'kn', label: 'ಕನ್ನಡ' },
 ];
 
 // Local-language lines for the chrome. Missing keys simply show no local line
@@ -135,6 +136,17 @@ export const LOCAL: Partial<Record<OnbLang, LocalMap>> = {
     team: 'आणखी कोण काम करते?',
     done: 'सर्व तयार आहे',
     next: 'पुढे चला',
+  },
+  kn: {
+    welcome: 'ನಿಮ್ಮ ಅಂಗಡಿಗೆ ಬಿಲ್, ಸ್ಟಾಕ್ ಮತ್ತು ಹಣದ ಲೆಕ್ಕ.',
+    phone: 'ನಿಮ್ಮ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ಹಾಕಿ',
+    otp: 'ಕೋಡ್ ಹಾಕಿ',
+    profile: 'ನಿಮ್ಮ ಮತ್ತು ಅಂಗಡಿಯ ಹೆಸರು',
+    type: 'ನೀವು ಏನು ನಡೆಸುತ್ತೀರಿ?',
+    pay: 'ಹಣ ಹೇಗೆ ಪಡೆಯುತ್ತೀರಿ?',
+    team: 'ಇನ್ನು ಯಾರು ಕೆಲಸ ಮಾಡುತ್ತಾರೆ?',
+    done: 'ಎಲ್ಲವೂ ಸಿದ್ಧ',
+    next: 'ಮುಂದುವರಿಯಿರಿ',
   },
 };
 
