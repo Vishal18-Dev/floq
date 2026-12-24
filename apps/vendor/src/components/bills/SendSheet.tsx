@@ -211,7 +211,7 @@ export function SendSheet({
 }
 
 export const s = StyleSheet.create({
-  overlay: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(28,27,26,0.45)', justifyContent: 'flex-end', zIndex: 20 },
+  overlay: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(16,19,23,0.45)', justifyContent: 'flex-end', zIndex: 20 },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: palette.bg, padding: 16, gap: 12, maxHeight: '90%' },
   grip: { width: 40, height: 4, borderRadius: 2, backgroundColor: palette.surface, alignSelf: 'center' },
   headCard: { borderRadius: 14, backgroundColor: palette.ink, padding: 14 },

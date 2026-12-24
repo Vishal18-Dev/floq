@@ -99,7 +99,7 @@ const styles = StyleSheet.create({
   topRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
   topName: { fontFamily: fonts.body, fontSize: 16, color: palette.ink, flexShrink: 1 },
   barTrack: { height: 8, borderRadius: 4, backgroundColor: palette.bg },
-  barFill: { height: 8, borderRadius: 4, backgroundColor: palette.highlight },
+  barFill: { height: 8, borderRadius: 4, backgroundColor: palette.chart },
   linkRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   rule: { borderTopWidth: 1, borderTopColor: palette.surface },
   linkText: { fontFamily: fonts.semibold, fontSize: 16, color: palette.ink },

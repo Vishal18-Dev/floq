@@ -1,5 +1,6 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { palette } from '../../theme';
 
 interface Props {
   children: ReactNode;
@@ -48,7 +49,7 @@ export class ErrorBoundary extends Component<Props, State> {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0f172a',
+    backgroundColor: palette.ink,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 20,
@@ -60,7 +61,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   subtitle: {
-    color: '#94a3b8',
+    color: palette.onDarkMuted,
     fontSize: 14,
     marginBottom: 16,
   },
@@ -71,13 +72,13 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   button: {
-    backgroundColor: '#16a34a',
+    backgroundColor: palette.highlight,
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 8,
   },
   buttonText: {
-    color: '#ffffff',
+    color: palette.onHighlight,
     fontWeight: '800',
     fontSize: 14,
   },

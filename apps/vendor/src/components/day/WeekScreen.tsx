@@ -207,7 +207,7 @@ function DaySheet({ day, food, onClose }: { day: WeekDay; food: boolean; onClose
   );
 }
 
-const HEAT = ['#FFF1D2', '#FFDC98', palette.highlight, '#C67A00', '#7A4700'];
+const HEAT = ['#E9EDFD', '#BFCAFA', '#8297F4', palette.chart, '#16289A'];
 
 function HoursSheet({ grid, quiet, food, onClose }: { grid: number[][]; quiet?: Extract<WeekFinding, { kind: 'QUIET_HOURS' }>; food: boolean; onClose: () => void }) {
   const cols = hourColumns(grid);

@@ -491,7 +491,7 @@ const st = StyleSheet.create({
   checkRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
   check: { fontSize: 22, color: palette.ink },
   err: { fontFamily: fonts.semibold, fontSize: 14, color: palette.accentRamp[600] },
-  label: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 13, letterSpacing: 0.3, color: palette.link, marginTop: 6 },
+  label: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 13, letterSpacing: 0.3, color: palette.neutral[600], marginTop: 6 },
   preview: { borderRadius: 14, backgroundColor: palette.white, padding: 16, gap: 4, borderWidth: 1, borderColor: palette.dividerFaint },
   pvHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 6 },
   pvLogo: { width: 40, height: 40, borderRadius: 10 },

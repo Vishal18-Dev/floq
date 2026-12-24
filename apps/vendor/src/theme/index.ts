@@ -1,39 +1,42 @@
 /**
- * floq design tokens: floq Brand Guidelines v1.0 ("floq Monoline") applied to
- * the v3 screen designs (Onboarding v3 / Retail v3).
+ * floq design tokens: the lime palette of the v3 designs (Onboarding v3 /
+ * Retail v3), the same one floqapp.in, the QR ordering page, shared bills and
+ * the admin dashboard use. It replaced the marigold/milk palette on Dec 24 2026.
  *
- * Character: warm Milk ground (#FFF6E3), Charcoal text (#1C1B1A), Marigold as
- * the signature highlight / primary action (#FFB42E, charcoal text on it, 9.7:1),
- * Charcoal for structure / secondary action (Milk text on it), Marigold Deep for
- * links (#A15C00), Paid green (#1E7A46) and Late red (#B42318) for states, which
- * always carry a word. Warm stone neutrals. Rounded cards (14) and chips (8),
- * flat cards (no glows, no gradients), Anek typeface.
+ * Character: Paper ground (#F4F5F1), Charcoal text (#101317), Lime as the
+ * signature highlight / primary action (#C9F158, charcoal text on it),
+ * Charcoal for structure / secondary action (Paper text on it), Blue for links
+ * and charts (#2B4BEB), Paid green (#1E7A46) and Late red (#B42318) for states,
+ * which always carry a word.
+ *
+ * Lime is only ever a fill, or text on charcoal. On white or paper it is too
+ * faint for text, thin borders or bars: use ink, link or chart there.
  */
 
 export const palette = {
-  bg: '#FFF6E3', // milk
-  surface: '#F2E6CC', // sand: segment / track / inset surface
-  ink: '#1C1B1A', // charcoal
-  accent: '#1C1B1A', // charcoal: structure / secondary action (takes milk text)
+  bg: '#F4F5F1', // paper
+  surface: '#E4E7E1', // grey: segment / track / inset surface
+  ink: '#101317', // charcoal
+  accent: '#101317', // charcoal: structure / secondary action (takes paper text)
   accent2: '#1E7A46', // paid green: positive / success
-  highlight: '#FFB42E', // marigold: signature highlight / primary CTA (takes charcoal text)
-  onHighlight: '#1C1B1A',
+  highlight: '#C9F158', // lime: signature highlight / primary CTA (takes charcoal text)
+  onHighlight: '#101317',
 
   // divider = charcoal at alpha
-  divider: 'rgba(28,27,26,0.22)',
-  dividerFaint: 'rgba(28,27,26,0.08)',
+  divider: 'rgba(16,19,23,0.22)',
+  dividerFaint: 'rgba(16,19,23,0.08)',
 
-  // Warm "stone" neutral scale
+  // Cool "slate" neutral scale
   neutral: {
-    100: '#FBF6EA',
-    200: '#EFE6D2',
-    300: '#D9CCB0',
-    400: '#BDB4A4',
-    500: '#8E887E',
-    600: '#6B665E', // stone
-    700: '#4A463F',
-    800: '#322F2A',
-    900: '#1C1B1A',
+    100: '#F9FAF7',
+    200: '#ECEEE8',
+    300: '#CDD2D9',
+    400: '#A9AFB8',
+    500: '#7A818B',
+    600: '#5B626C', // slate
+    700: '#3D434B',
+    800: '#22262C',
+    900: '#101317',
   },
 
   // Alert/danger ramp (late red #B42318). Errors, "running late", delete and
@@ -51,14 +54,16 @@ export const palette = {
   },
 
   white: '#ffffff',
-  onAccent: '#FFF6E3', // milk text on charcoal
+  onAccent: '#F4F5F1', // paper text on charcoal
 
-  // Retail surfaces: white cards on the milk ground, and the paid-green pair
+  // Retail surfaces: white cards on the paper ground, and the paid-green pair
   // for positive states (stock received, paid, UPI confirmed).
   card: '#FFFFFF',
   success: '#1E7A46',
   successBg: '#E7F4EC',
-  link: '#A15C00', // marigold deep: links / text affordances on light grounds
+  link: '#2B4BEB', // blue: links / text affordances on light grounds
+  chart: '#2B4BEB', // bars and graphs: lime is too faint on white
+  onDarkMuted: '#C4C9D1', // secondary text on charcoal
 } as const;
 
 /**
@@ -101,7 +106,7 @@ export const colors = {
     preparing: palette.ink,
     preparingBg: palette.surface,
     preparingBorder: palette.divider,
-    ready: palette.onHighlight, // v1.0: Ready = charcoal text on a marigold fill
+    ready: palette.onHighlight, // v1.0: Ready = charcoal text on a lime fill
     readyBg: palette.highlight,
     readyBorder: palette.highlight,
     completed: palette.neutral[600],
@@ -163,8 +168,8 @@ export const typography = {
 // floq v1.0: cards are flat (separated by space, not shadow). Only floating
 // bars, sheets and dialogs lift (sm / md / lg).
 export const shadow = {
-  card: { shadowColor: '#1C1B1A', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0, shadowRadius: 0, elevation: 0 },
-  cta: { shadowColor: '#1C1B1A', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0, shadowRadius: 0, elevation: 0 },
+  card: { shadowColor: '#101317', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0, shadowRadius: 0, elevation: 0 },
+  cta: { shadowColor: '#101317', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0, shadowRadius: 0, elevation: 0 },
   sm: { shadowColor: palette.ink, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.06, shadowRadius: 2, elevation: 1 },
   md: { shadowColor: palette.ink, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 4, elevation: 2 },
   lg: { shadowColor: palette.ink, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.12, shadowRadius: 12, elevation: 4 },

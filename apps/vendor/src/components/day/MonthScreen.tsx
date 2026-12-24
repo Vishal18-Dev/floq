@@ -233,7 +233,7 @@ const m = StyleSheet.create({
   bars: { flexDirection: 'row', alignItems: 'flex-end', height: BAR, gap: 2 },
   axis: { flexDirection: 'row', gap: 2 },
   barCol: { flex: 1, alignItems: 'center' },
-  bar: { width: '100%', borderTopLeftRadius: 3, borderTopRightRadius: 3, backgroundColor: palette.highlight },
+  bar: { width: '100%', borderTopLeftRadius: 3, borderTopRightRadius: 3, backgroundColor: palette.chart },
   axisText: { width: 28, textAlign: 'center', fontFamily: fonts.body, fontSize: 14, color: palette.neutral[700] },
   big: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 32, lineHeight: 38, color: palette.ink },
   tap: { minHeight: 48, paddingTop: 8 },
