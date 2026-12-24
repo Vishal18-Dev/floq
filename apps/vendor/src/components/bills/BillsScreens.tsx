@@ -299,7 +299,7 @@ export function BillLayoutScreen({ onBack }: { onBack: () => void }) {
             </View>
           ) : null}
           {l.thanks ? <Text style={[st.pvText, { textAlign: 'center', marginTop: 8 }]}>{l.thanks}</Text> : null}
-          {l.floqLine || !yearly ? <Text style={[st.pvSmall, { textAlign: 'center' }]}>Made with floq · getfloq.in</Text> : null}
+          {l.floqLine || !yearly ? <Text style={[st.pvSmall, { textAlign: 'center' }]}>Made with floq · floqapp.in</Text> : null}
         </View>
 
         <Text style={st.label}>Paper</Text>
