@@ -9,10 +9,10 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "monochromeImage": "./assets/adaptive-icon-monochrome.png",
-        "backgroundColor": "#FFB42E"
+        "backgroundColor": "#C9F158"
       },
       "package": "in.floq.merchant",
-      "versionCode": 10,
+      "versionCode": 11,
       "permissions": [
         "VIBRATE",
         "INTERNET",
@@ -35,7 +35,7 @@
           "image": "./assets/splash-logo.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#FFB42E"
+          "backgroundColor": "#C9F158"
         }
       ]
     ],
