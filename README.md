@@ -54,7 +54,7 @@ floq/
    - Automatic delay warnings for orders exceeding typical prep time (e.g. `⚠️ Delayed (Waiting 11m, Typical 6m)`).
 4. **Multilingual Voice Announcements**:
    - Web Speech API + Web Audio chime synthesis.
-   - Incoming QR orders: *"Token 147. Two chai and one poha."* (English / Hindi / Marathi).
+   - Incoming QR orders: *"Token 147. Two chai and one poha."* (English / Hindi / Tamil / Marathi / Kannada).
    - Ready orders: *"Token 147 is ready."*
 5. **Payment Provider Abstraction**:
    - Dynamic UPI QR generator with simulated sandbox webhooks.

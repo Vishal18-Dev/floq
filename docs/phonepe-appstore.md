@@ -16,7 +16,7 @@ PhonePe renamed Indus Appstore to **PhonePe Appstore** on 28 Oct 2026. The devel
 | Feature graphic | 1024 × 500 PNG/JPEG, ≤ 5 MB (promotional placements) | `store/phonepe-appstore/feature-graphic-1024x500.png` |
 | Short description | Up to **200** characters | Below |
 | Long description | Up to 4,000 characters | Below |
-| Languages | Auto-translates the listing into 12 Indian languages; you review and edit each one | Paste our Hindi text over the auto-translation; check Tamil and Marathi with a native speaker |
+| Languages | Auto-translates the listing into 12 Indian languages; you review and edit each one | Paste our Hindi text over the auto-translation; check Tamil, Marathi and Kannada with a native speaker |
 | Privacy policy | Mandatory, must be reachable | `https://floqapp.in/privacy/` |
 | Support | Support email and contact details | `hello@floqapp.in`. Confirm it receives mail first |
 | Reviewer login | Test credentials if sign-in is needed | Text in `docs/store-review-setup.md` §1e |
@@ -63,7 +63,7 @@ floq: Billing, Stock & Khata
 
 **Short description** (168 of 200 characters)
 ```
-Fast billing, stock and khata (credit book) for kirana shops, distributors, tea stalls and food counters. UPI QR and WhatsApp reminders. English, Hindi, Tamil, Marathi.
+Fast billing, stock and khata (credit book) for kirana shops, distributors, tea stalls and food counters. UPI QR and WhatsApp reminders. English, Hindi, Tamil, Marathi, Kannada.
 ```
 
 **Short description, Hindi**

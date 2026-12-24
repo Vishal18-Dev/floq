@@ -24,11 +24,12 @@ export function tl(key: StringKey, lang: SecondaryLanguage): string {
  * Hook bound to the current store's configured secondary language. Returns
  * both helpers plus the active language so components can decide layout.
  */
-/** Anek font family for a script, so Hindi/Marathi/Tamil text renders in the
+/** Anek font family for a script, so Hindi/Marathi/Tamil/Kannada text renders in the
  *  brand typeface instead of falling back to the system script font. */
 export function localFontFamily(lang: SecondaryLanguage, weight: 'Regular' | 'SemiBold' | 'Bold' = 'Regular'): string {
   const w = weight === 'Regular' ? '400Regular' : weight === 'SemiBold' ? '600SemiBold' : '700Bold';
   if (lang === 'ta') return `AnekTamil_${w}`;
+  if (lang === 'kn') return `AnekKannada_${w}`;
   if (lang === 'hi' || lang === 'mr') return `AnekDevanagari_${w}`;
   return weight === 'Bold' ? 'AnekLatin_800ExtraBold' : `AnekLatin_${w}`;
 }

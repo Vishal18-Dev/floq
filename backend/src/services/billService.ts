@@ -224,7 +224,7 @@ function page(shop: Shop, title: string, body: string, L: (k: LabelKey) => strin
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <title>${esc(title)} · ${esc(shop.name)}</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#F4F5F1;color:#101317;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Devanagari",sans-serif}
+*{box-sizing:border-box}body{margin:0;background:#F4F5F1;color:#101317;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Devanagari","Noto Sans Kannada",sans-serif}
 .sheet{max-width:${width};margin:16px auto;background:#fff;padding:${roll ? '10px' : '28px'};border-radius:${roll ? '0' : '18px'}}
 header{display:flex;gap:12px;align-items:center;${roll ? 'flex-direction:column;text-align:center' : ''}}
 .logo{width:48px;height:48px;border-radius:12px;object-fit:cover}.initial{background:#C9F158;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:24px}

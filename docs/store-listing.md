@@ -56,7 +56,7 @@ floq: Billing, Stock & Khata
 
 **Short description** (80 max)
 ```
-Billing, stock and khata for shops and food counters. Hindi, Tamil, Marathi.
+Billing, stock and khata for shops and food counters. Hindi, Tamil, Marathi, Kannada.
 ```
 
 **Full description** (4,000 max)
@@ -87,7 +87,7 @@ MADE FOR YOUR SHOP
 • Food counters work offline: cash sales save on the phone and sync when the internet is back
 • Add staff with their own login, and remove them any time
 • Food stalls get a token queue for orders
-• English with Hindi, Tamil or Marathi alongside
+• English with Hindi, Tamil, Marathi or Kannada alongside
 • Lock with a PIN or fingerprint
 
 Your data stays yours. floq doesn't show ads or sell your data, and you can delete your account from Settings at any time.
@@ -131,7 +131,7 @@ floq किराना दुकान, चाय की टपरी और �
 • फूड काउंटर बिना इंटरनेट भी चलता है: इंटरनेट आते ही कैश बिल सिंक हो जाते हैं
 • स्टाफ़ को अलग लॉगिन दीजिए, और जब चाहें हटाइए
 • खाने के स्टॉल के लिए टोकन कतार
-• अंग्रेज़ी के साथ हिंदी, तमिल या मराठी
+• अंग्रेज़ी के साथ हिंदी, तमिल, मराठी या कन्नड़
 • PIN या फ़िंगरप्रिंट से लॉक
 
 आपका डेटा आपका है। floq में विज्ञापन नहीं हैं, हम आपका डेटा नहीं बेचते, और आप Settings से कभी भी अपना अकाउंट हटा सकते हैं।
@@ -158,7 +158,7 @@ Hindi:
 - Icon: `store/phonepe-appstore/icon-512.png`. Screenshots: see section 5.
 - Reviewer login: `docs/store-review-setup.md` §1.
 
-PhonePe Appstore auto-translates the listing into 12 Indian languages; paste the Hindi text above over its Hindi translation. Tamil and Marathi match the app's languages. Get them translated by a native speaker, not machine-translated.
+PhonePe Appstore auto-translates the listing into 12 Indian languages; paste the Hindi text above over its Hindi translation. Tamil, Marathi and Kannada match the app's languages. Get them translated by a native speaker, not machine-translated.
 
 ## 5. Graphics checklist
 

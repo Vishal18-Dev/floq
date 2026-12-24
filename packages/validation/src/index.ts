@@ -52,9 +52,9 @@ export const PaymentStatusEnum = z.enum([
 
 export const PaymentMethodEnum = z.enum(['UPI', 'CASH', 'CREDIT', 'OTHER']);
 
-export const VoiceLanguageEnum = z.enum(['en-IN', 'hi-IN', 'mr-IN', 'ta-IN']);
+export const VoiceLanguageEnum = z.enum(['en-IN', 'hi-IN', 'mr-IN', 'ta-IN', 'kn-IN']);
 export const VoiceVerbosityEnum = z.enum(['BRIEF', 'DETAILED']);
-export const SecondaryLanguageEnum = z.enum(['ta', 'hi', 'mr', 'none']);
+export const SecondaryLanguageEnum = z.enum(['ta', 'hi', 'mr', 'kn', 'none']);
 export const StoreModeEnum = z.enum(['FOOD', 'RETAIL']);
 
 export const StaffRoleEnum = z.enum(['OWNER', 'MANAGER', 'STAFF']);

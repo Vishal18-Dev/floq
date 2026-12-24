@@ -550,7 +550,7 @@ export function OnboardingFlow() {
 }
 
 const nextLang = (l: OnbLang): OnbLang => {
-  const order: OnbLang[] = ['none', 'hi', 'ta', 'mr'];
+  const order: OnbLang[] = ['none', 'hi', 'ta', 'mr', 'kn'];
   return order[(order.indexOf(l) + 1) % order.length];
 };
 
@@ -573,10 +573,10 @@ function Welcome({ s, set }: StepProps) {
         </View>
       </HeroCard>
       <View style={{ gap: 8 }}>
-        <Text style={styles.fieldLabel}>Language · भाषा · மொழி</Text>
-        <View style={styles.langSeg}>
+        <Text style={styles.fieldLabel}>Language · भाषा · மொழி · ಭಾಷೆ</Text>
+        <View style={[styles.langSeg, styles.langSegWrap]}>
           {LANG_OPTIONS.map((l) => (
-            <TouchableOpacity key={l.key} style={[styles.langSegCell, s.lang === l.key && styles.langSegCellOn]} onPress={() => set({ lang: l.key })}>
+            <TouchableOpacity key={l.key} style={[styles.langSegCell, styles.langSegCellWrap, s.lang === l.key && styles.langSegCellOn]} onPress={() => set({ lang: l.key })}>
               <Text style={[styles.langSegText, s.lang === l.key && styles.langSegTextOn]}>{l.label}</Text>
             </TouchableOpacity>
           ))}
@@ -987,6 +987,8 @@ const styles = StyleSheet.create({
 
   langSeg: { borderRadius: 14, flexDirection: 'row', backgroundColor: palette.surface, padding: 4, gap: 4 },
   langSegCell: { borderRadius: 8, flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  langSegWrap: { flexWrap: 'wrap' },
+  langSegCellWrap: { flexGrow: 1, flexShrink: 0, flexBasis: '30%' },
   langSegCellOn: { backgroundColor: palette.card },
   langSegText: { fontFamily: fonts.semibold, fontSize: 15, color: palette.ink },
   langSegTextOn: { fontFamily: fonts.heading, fontWeight: '800' },
