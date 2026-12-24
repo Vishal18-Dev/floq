@@ -239,7 +239,7 @@ footer{margin-top:18px;text-align:center}.actions{text-align:center;margin:0 0 2
 <header>${logo}<div><h1>${esc(shop.name)}</h1>${shop.nameLocal && shop.layout.lang !== 'en' ? `<p class="muted">${esc(shop.nameLocal)}</p>` : ''}
 <p class="muted">${[shop.address, shop.phone].filter(Boolean).map(esc).join(' · ')}</p></div></header>
 ${body}
-<footer>${shop.layout.thanks ? `<p>${esc(shop.layout.thanks)}</p>` : ''}${shop.layout.floqLine ? '<p class="muted">Made with floq · getfloq.in</p>' : ''}</footer>
+<footer>${shop.layout.thanks ? `<p>${esc(shop.layout.thanks)}</p>` : ''}${shop.layout.floqLine ? '<p class="muted">Made with floq · floqapp.in</p>' : ''}</footer>
 </main><p class="actions noprint"><button class="btn" onclick="print()">${L('save')}</button></p></body></html>`;
 }
 

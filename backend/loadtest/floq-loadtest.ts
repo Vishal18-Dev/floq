@@ -40,7 +40,7 @@ const RTT = Number(arg('rtt', '80')); // India phone -> Render Singapore, ms
     console.error(`Refusing to load-test ${BASE}: not local. Set LOADTEST_ALLOW_REMOTE=1 for a staging server.`);
     process.exit(2);
   }
-  if (/getfloq\.in|onrender\.com/.test(host) && !/staging/.test(host)) {
+  if (/floqapp\.in|onrender\.com/.test(host) && !/staging/.test(host)) {
     console.error(`Refusing: ${host} looks like production.`);
     process.exit(2);
   }
