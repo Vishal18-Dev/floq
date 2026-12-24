@@ -6,6 +6,32 @@ import crypto from 'crypto';
 
 const router = Router();
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** How fast each pack (units) or loose good (grams) sells per day over the last
+ *  two weeks. A new shop is averaged over at least a week, so one busy morning
+ *  doesn't mark the whole shelf as running out. */
+async function salesPace(storeId: string): Promise<Record<string, number>> {
+  const since = new Date(Date.now() - 14 * DAY_MS).toISOString();
+  const rows = await query(
+    `SELECT i.product_id, i.pack_id, i.sell_unit, i.quantity, o.created_at FROM order_items i
+       JOIN orders o ON o.id = i.order_id
+      WHERE o.store_id = $1 AND o.created_at >= $2 AND o.status <> 'CANCELLED'`,
+    [storeId, since]
+  );
+  const sold: Record<string, number> = {};
+  let first = Date.now();
+  for (const r of rows) {
+    const key = r.pack_id || (r.sell_unit === 'GRAM' ? r.product_id : null);
+    if (!key) continue;
+    sold[key] = (sold[key] || 0) + Number(r.quantity);
+    first = Math.min(first, new Date(r.created_at).getTime());
+  }
+  const days = Math.min(14, Math.max(7, Math.ceil((Date.now() - first) / DAY_MS)));
+  for (const k of Object.keys(sold)) sold[k] = sold[k] / days;
+  return sold;
+}
+
 // GET /api/products - Get all categories and products for the authenticated store
 router.get('/', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
@@ -17,6 +43,9 @@ router.get('/', async (req: AuthenticatedRequest, res: Response, next) => {
     const products = await query('SELECT * FROM products WHERE store_id = $1 ORDER BY sort_order ASC', [
       req.storeId,
     ]);
+
+    const store = await queryOne('SELECT mode FROM stores WHERE id = $1', [req.storeId]);
+    const pace = store?.mode === 'RETAIL' ? await salesPace(req.storeId!) : {};
 
     // What the shop pays its suppliers is for the people who run it.
     const seesCosts = req.userRole === 'OWNER' || req.userRole === 'MANAGER';
@@ -37,7 +66,7 @@ router.get('/', async (req: AuthenticatedRequest, res: Response, next) => {
         costPrice: seesCosts && k.cost_price != null ? Number(k.cost_price) : undefined,
         stock: Number(k.stock),
         caseQty: k.case_qty != null ? Number(k.case_qty) : undefined,
-        dailyRate: Number(k.daily_rate),
+        dailyRate: pace[k.id] ?? Number(k.daily_rate),
         expiryNote: k.expiry_note || undefined,
         sortOrder: k.sort_order,
       });
@@ -63,7 +92,7 @@ router.get('/', async (req: AuthenticatedRequest, res: Response, next) => {
       perKg: p.per_kg != null ? Number(p.per_kg) : undefined,
       stockGrams: p.stock_grams != null ? Number(p.stock_grams) : undefined,
       costPerKg: seesCosts && p.cost_per_kg != null ? Number(p.cost_per_kg) : undefined,
-      dailyGrams: p.daily_grams != null ? Number(p.daily_grams) : undefined,
+      dailyGrams: pace[p.id] ?? (p.daily_grams != null ? Number(p.daily_grams) : undefined),
       createdAt: new Date(p.created_at).toISOString(),
       updatedAt: new Date(p.updated_at).toISOString(),
     }));

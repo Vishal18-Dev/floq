@@ -3,12 +3,15 @@ import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Linking, Alert } 
 import { Product, Category } from '@floq/types';
 import { palette, fonts } from '../../theme';
 import { entries, daysLeft, reorderSuggest, fmtG, Entry, retailPrefs } from '../../services/retail';
+import { useBack } from '../../hooks/useBack';
+import { useAuthStore } from '../../store/useAuthStore';
+import { canManage } from '../../services/team';
 import { NewProductScreen } from './NewProductScreen';
 import { StockReceiveScreen } from './StockReceiveScreen';
 
 
 
-type View_ = 'list' | 'receive' | 'newproduct';
+type View_ = 'list' | 'receive' | 'count' | 'newproduct';
 
 export function StockScreen({
   products,
@@ -21,11 +24,13 @@ export function StockScreen({
   onReload: () => void;
 }) {
   const [view, setView] = useState<View_>('list');
+  const manager = useAuthStore((s) => canManage(s.session?.role));
+  useBack(() => setView('list'), view !== 'list');
   const all = useMemo(() => entries(products), [products]);
   const [off, setOff] = useState<Record<string, boolean>>({}); // unticked low items
 
-  if (view === 'receive') {
-    return <StockReceiveScreen products={products} onBack={() => setView('list')} onDone={() => { onReload(); setView('list'); }} />;
+  if (view === 'receive' || view === 'count') {
+    return <StockReceiveScreen count={view === 'count'} products={products} onBack={() => setView('list')} onDone={() => { onReload(); setView('list'); }} />;
   }
   if (view === 'newproduct') {
     return <NewProductScreen categories={categories} onBack={() => setView('list')} onSaved={() => { onReload(); setView('list'); }} />;
@@ -46,7 +51,7 @@ export function StockScreen({
         return `• ${e.name} — ${s.n} ${s.unit}${s.n > 1 ? 's' : ''}`;
       })
       .join('\n');
-    const text = encodeURIComponent(`Order from floq:\n${lines}`);
+    const text = encodeURIComponent(`Order:\n${lines}`);
     try {
       await Linking.openURL(`whatsapp://send?text=${text}`);
     } catch {
@@ -65,9 +70,16 @@ export function StockScreen({
           <TouchableOpacity style={styles.headBtn} onPress={() => setView('receive')}>
             <Text style={styles.headBtnText}>Stock arrived</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.headBtn} onPress={() => setView('newproduct')}>
-            <Text style={styles.headBtnText}>+ New product</Text>
-          </TouchableOpacity>
+          {manager ? (
+            <>
+              <TouchableOpacity style={styles.headBtn} onPress={() => setView('count')}>
+                <Text style={styles.headBtnText}>Fix count</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.headBtn} onPress={() => setView('newproduct')}>
+                <Text style={styles.headBtnText}>+ Product</Text>
+              </TouchableOpacity>
+            </>
+          ) : null}
         </View>
       </View>
 
@@ -95,7 +107,7 @@ export function StockScreen({
                   </View>
                   <View style={{ alignItems: 'flex-end', gap: 4 }}>
                     <Text style={styles.lowLeft}>{e.loose ? fmtG(e.stock) : `${e.stock} left`}</Text>
-                    <Text style={styles.daysChip}>{d <= 0 ? 'Out today' : `About ${d} ${d === 1 ? 'day' : 'days'}`}</Text>
+                    <Text style={styles.daysChip}>{e.stock <= 0 ? 'Out of stock' : d <= 0 ? 'Out today' : `About ${d} ${d === 1 ? 'day' : 'days'}`}</Text>
                   </View>
                 </TouchableOpacity>
               );
@@ -103,7 +115,8 @@ export function StockScreen({
           </>
         ) : null}
 
-        <Text style={[styles.section, { paddingTop: 8 }]}>Enough for now</Text>
+        {all.length === 0 ? <Text style={styles.summary}>No products yet. Tap + Product to add your first one.</Text> : null}
+        {ok.length ? <Text style={[styles.section, { paddingTop: 8 }]}>Enough for now</Text> : null}
         <View style={styles.okCard}>
           {ok.map((e) => (
             <View key={e.key} style={styles.okRow}>

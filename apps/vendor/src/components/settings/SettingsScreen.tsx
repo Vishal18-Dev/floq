@@ -24,7 +24,7 @@ import type { ServicePrefs, StoreSettings } from '@floq/types';
 const LANGS: [SecondaryLanguage, string][] = [['ta', 'தமிழ்'], ['hi', 'हिन्दी'], ['mr', 'मराठी'], ['none', 'English only']];
 const LANG_NAME: Record<SecondaryLanguage, string> = { ta: 'Tamil', hi: 'Hindi', mr: 'Marathi', none: '' };
 const TERMS = [7, 15, 30];
-const LIMITS = [1000, 2000, 5000];
+const LIMITS = [0, 2000, 5000, 25000]; // 0 = no limit
 
 function subLabel(s: SubscriptionStatus): string {
   if (s.status === 'active') return s.plan === 'exempt' ? 'Active · Complimentary' : 'Active';
@@ -70,7 +70,7 @@ export function SettingsScreen({ onManageItems, onManageSubscription, onLogout, 
 
   const lang = (settings?.secondaryLanguage || 'none') as SecondaryLanguage;
   const { lowDays, termDays } = retailPrefs();
-  const limit = settings?.defaultCreditLimit ?? 2000;
+  const limit = settings?.defaultCreditLimit ?? 0;
   const creditOn = settings?.creditEnabled !== false;
   const voiceOn = settings?.voiceEnabled ?? true;
   const lowCount = entries(products).filter((e) => daysLeft(e) <= lowDays).length;
@@ -179,12 +179,12 @@ export function SettingsScreen({ onManageItems, onManageSubscription, onLogout, 
                   />
                 </View>
                 <View style={[styles.rowCol, styles.rule]}>
-                  <RowText title="Limit for new customers" sub="Each customer keeps their own limit once added." />
+                  <RowText title="Limit for new customers" sub="Set a different limit for anyone from Dues, then Edit." />
                   <Segmented
                     label="Default credit limit"
-                    options={LIMITS.map((v) => ({ value: v, label: INR(v) }))}
+                    options={LIMITS.map((v) => ({ value: v, label: v ? INR(v) : 'None' }))}
                     value={limit}
-                    onChange={(v) => save({ defaultCreditLimit: v }, `New customers start with a ${INR(v)} limit.`)}
+                    onChange={(v) => save({ defaultCreditLimit: v }, v ? `New customers start with a ${INR(v)} limit.` : 'New customers start with no limit.')}
                   />
                 </View>
               </>

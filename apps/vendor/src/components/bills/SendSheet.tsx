@@ -3,6 +3,7 @@ import { View, Text, TextInput, TouchableOpacity, StyleSheet, Linking, Alert, Sc
 import { palette, fonts } from '../../theme';
 import { api, BillVia } from '../../services/api';
 import { INR } from '../../services/retail';
+import { useBack } from '../../hooks/useBack';
 import { useStoreStore } from '../../store/useStoreStore';
 import { pdfSupported, makeBillPdf, sharePdf, emailPdf } from '../../services/billPdf';
 
@@ -72,6 +73,7 @@ export function SendSheet({
   const [busy, setBusy] = useState(false);
   const [emailNext, setEmailNext] = useState<{ subject: string; body: string; file?: string } | null>(null);
   const shop = useStoreStore((x) => x.store?.name) || 'floq';
+  useBack(() => { if (!busy) onClose(); });
   const pdf = pdfSupported();
   const looked = useRef('');
 

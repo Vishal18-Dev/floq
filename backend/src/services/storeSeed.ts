@@ -109,7 +109,9 @@ export async function seedStoreContents(
           k.wholesalePrice ?? null,
           k.costPrice ?? null,
           k.stock ?? 0,
-          k.caseQty ?? null,
+          // App versions up to 1.2.0 send "Case of 24" with caseQty 24, though the
+          // price and stock are for the whole case. Keeping it bills 1 case as 24.
+          k.size === `Case of ${k.caseQty}` ? null : k.caseQty ?? null,
           k.dailyRate ?? 0,
           k.expiryNote ?? null,
           j,

@@ -55,10 +55,6 @@ export function unitHint(unit: CatalogEntry[4]): string {
 function firstSize(sizes: string): string {
   return sizes.split('·')[0].trim() || 'Each';
 }
-function caseQty(sizes: string): number | undefined {
-  const m = sizes.match(/of\s+(\d+)/i);
-  return m ? Number(m[1]) : undefined;
-}
 
 export interface SeedItem {
   name: string;
@@ -67,7 +63,8 @@ export interface SeedItem {
   isLoose?: boolean;
   perKg?: number;
   stockKg?: number;
-  packs?: { size: string; price: number; stock: number; caseQty?: number }[];
+  /** A distributor's "Case of 24" is the thing sold: price and stock are per case. */
+  packs?: { size: string; price: number; stock: number }[];
 }
 
 /** Turn the picked common-catalogue items + counted stock into seed items. */
@@ -79,7 +76,7 @@ export function catalogToSeedItems(kind: ShopKind, picked: string[], stock: Reco
       if (unit === 'kg' || unit === 'L') {
         return { name, isLoose: true, perKg: price, stockKg: qty };
       }
-      return { name, packs: [{ size: unit === 'case' ? sizes : firstSize(sizes), price, stock: qty, caseQty: caseQty(sizes) }] };
+      return { name, packs: [{ size: unit === 'case' ? sizes : firstSize(sizes), price, stock: qty }] };
     });
 }
 

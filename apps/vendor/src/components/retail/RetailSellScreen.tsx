@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useAuthStore } from '../../store/useAuthStore';
 import { canManage } from '../../services/team';
@@ -7,6 +7,7 @@ import { palette, fonts } from '../../theme';
 import { RetailCharge } from '../../services/retail';
 import { CounterBill } from './CounterBill';
 import { ShopOrder } from './ShopOrder';
+import { BackScope } from '../../hooks/useBack';
 
 type Mode = 'walkin' | 'shop';
 
@@ -27,6 +28,7 @@ export function RetailSellScreen(props: {
   const manager = useAuthStore((s) => canManage(s.session?.role));
   const [picked, setMode] = useState<Mode>('walkin');
   const mode = manager ? picked : 'walkin'; // shop orders are a manager's job
+  const inFront = useContext(BackScope);
   useEffect(() => { if (props.estimate) setMode('walkin'); }, [props.estimate]);
 
   return (
@@ -44,7 +46,9 @@ export function RetailSellScreen(props: {
         </View>
       ) : null}
 
-      {mode === 'walkin' ? (
+      {/* Both stay mounted, so switching over doesn't lose a half-made bill or order. */}
+      <View style={mode === 'walkin' ? styles.wrap : styles.behind}>
+        <BackScope.Provider value={inFront && mode === 'walkin'}>
         <CounterBill
           products={props.products}
           categories={props.categories}
@@ -54,15 +58,22 @@ export function RetailSellScreen(props: {
           estimate={props.estimate}
           onEstimateUsed={props.onEstimateUsed}
         />
-      ) : (
-        <ShopOrder products={props.products} customers={props.customers} onCharge={props.onCharge} />
-      )}
+        </BackScope.Provider>
+      </View>
+      {manager ? (
+        <View style={mode === 'shop' ? styles.wrap : styles.behind}>
+          <BackScope.Provider value={inFront && mode === 'shop'}>
+            <ShopOrder products={props.products} customers={props.customers} creditOn={props.settings?.creditEnabled !== false} onCharge={props.onCharge} />
+          </BackScope.Provider>
+        </View>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: { flex: 1, backgroundColor: palette.bg },
+  behind: { display: 'none' },
   toggle: { flexDirection: 'row', backgroundColor: palette.surface, margin: 12, padding: 4, gap: 4 },
   seg: { borderRadius: 8, flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
   segOn: { backgroundColor: palette.card },

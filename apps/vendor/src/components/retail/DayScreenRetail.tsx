@@ -37,16 +37,17 @@ export function DayScreenRetail({
   const insights: string[] = [];
   if (low[0]) {
     insights.push(
-      `${low[0].name} has about ${Math.max(0, daysLeft(low[0]))} days left at this pace.${
-        low.length > 1 ? ` ${low.length - 1} more items are close.` : ''
+      `${low[0].name} ${low[0].stock <= 0 ? 'is out of stock.' : daysLeft(low[0]) < 1 ? 'will run out today at this pace.' : `has about ${daysLeft(low[0])} ${daysLeft(low[0]) === 1 ? 'day' : 'days'} left at this pace.`}${
+        low.length > 1 ? ` ${low.length - 1} more ${low.length === 2 ? 'item is' : 'items are'} running low.` : ''
       } Reorder today.`
     );
   }
   if (overdue.length) {
     insights.push(
       `${INR(overdue.reduce((s, c) => s + c.owes, 0))} has been owed for over ${termDays} days by ${overdue
+        .slice(0, 3)
         .map((c) => c.name)
-        .join(' and ')}. A reminder in the morning gets paid fastest.`
+        .join(', ')}. A reminder in the morning gets paid fastest.`
     );
   }
   if (!insights.length) insights.push(`Stock and dues look fine for the next ${LOW_DAYS} days.`);

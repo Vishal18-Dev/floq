@@ -6,6 +6,23 @@ import { palette, fonts, borders } from '../../theme';
 import { useCatalogStore } from '../../store/useCatalogStore';
 import { useStoreStore } from '../../store/useStoreStore';
 import { api } from '../../services/api';
+import { num } from '../../services/retail';
+
+/** A price box that keeps what is typed, so "162." can become "162.25". */
+function PriceInput({ value, onChange, placeholder, label }: { value?: number; onChange: (n: number) => void; placeholder: string; label: string }) {
+  const [text, setText] = useState(value ? String(value) : '');
+  return (
+    <TextInput
+      style={styles.input}
+      value={text}
+      onChangeText={(v) => { setText(v); onChange(v.trim() ? num(v) : 0); }}
+      keyboardType="decimal-pad"
+      placeholder={placeholder}
+      placeholderTextColor={palette.neutral[500]}
+      accessibilityLabel={label}
+    />
+  );
+}
 
 export function ItemsManager({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { products, categories, saveProduct, deleteProduct, toggleAvailability } = useCatalogStore();
@@ -22,7 +39,8 @@ export function ItemsManager({ visible, onClose }: { visible: boolean; onClose: 
     if (!editing?.name?.trim()) { Alert.alert('Name needed', 'Enter an item name.'); return; }
     if (!editing.categoryId) { Alert.alert('Category needed', 'This store has no category yet.'); return; }
     const packs = editing.packs ?? [];
-    if (packs.some((k) => !(k.price > 0))) { Alert.alert('Price needed', 'Every pack needs a selling price.'); return; }
+    if (packs.some((k) => !(k.price > 0))) { Alert.alert('Price needed', 'Every pack needs a selling price, in numbers.'); return; }
+    if (packs.some((k) => Number.isNaN(k.wholesalePrice))) { Alert.alert('Check the wholesale price', 'Use numbers only, or leave it blank.'); return; }
     if (retail && editing.isLoose && !((editing.perKg ?? 0) > 0)) { Alert.alert('Price needed', 'Enter a price per kg.'); return; }
     setSaving(true);
     try {
@@ -43,7 +61,7 @@ export function ItemsManager({ visible, onClose }: { visible: boolean; onClose: 
   };
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" onRequestClose={() => (editing ? setEditing(null) : onClose())}>
       <SafeAreaView style={styles.screen}>
         <View style={styles.head}>
           <Text style={styles.title}>{editing ? (editing.id ? 'Edit item' : 'New item') : 'Items & prices'}</Text>
@@ -53,25 +71,24 @@ export function ItemsManager({ visible, onClose }: { visible: boolean; onClose: 
         </View>
 
         {editing ? (
-          <ScrollView style={styles.form} contentContainerStyle={{ padding: 16, gap: 14 }}>
-            <Field label="NAME (ENGLISH)"><TextInput style={styles.input} value={editing.name} onChangeText={(v) => setEditing({ ...editing, name: v })} placeholder="e.g. Masala Dosa" placeholderTextColor={palette.neutral[500]} /></Field>
-            <Field label="NAME (LOCAL)"><TextInput style={styles.input} value={editing.nameLocal} onChangeText={(v) => setEditing({ ...editing, nameLocal: v })} placeholder="e.g. மசாலா தோசை" placeholderTextColor={palette.neutral[500]} /></Field>
+          <ScrollView style={styles.form} contentContainerStyle={{ padding: 16, gap: 14 }} keyboardShouldPersistTaps="handled">
+            <Field label="NAME (ENGLISH)"><TextInput style={styles.input} value={editing.name} onChangeText={(v) => setEditing({ ...editing, name: v })} placeholder={retail ? 'e.g. Coconut oil' : 'e.g. Masala Dosa'} placeholderTextColor={palette.neutral[500]} /></Field>
+            <Field label="NAME (LOCAL)"><TextInput style={styles.input} value={editing.nameLocal} onChangeText={(v) => setEditing({ ...editing, nameLocal: v })} placeholder={retail ? 'Optional' : 'e.g. மசாலா தோசை'} placeholderTextColor={palette.neutral[500]} /></Field>
             {retail && editing.packs?.length ? editing.packs.map((k, i) => {
               const setPack = (patch: Partial<typeof k>) => setEditing({ ...editing, packs: editing.packs!.map((o, j) => (j === i ? { ...o, ...patch } : o)) });
-              const num = (v: string) => parseInt(v.replace(/\D/g, '') || '0', 10);
               return (
                 <View key={k.id} style={styles.packRow}>
                   <View style={{ flex: 1 }}>
-                    <Field label={`${k.size.toUpperCase()} · PRICE (₹)`}><TextInput style={styles.input} value={k.price ? String(k.price) : ''} onChangeText={(v) => setPack({ price: num(v) })} keyboardType="number-pad" placeholder="0" placeholderTextColor={palette.neutral[500]} /></Field>
+                    <Field label={`${k.size.toUpperCase()} · PRICE (₹)`}><PriceInput value={k.price} onChange={(n) => setPack({ price: n })} placeholder="0" label={`${k.size} price`} /></Field>
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Field label="WHOLESALE (₹)"><TextInput style={styles.input} value={k.wholesalePrice ? String(k.wholesalePrice) : ''} onChangeText={(v) => setPack({ wholesalePrice: num(v) || undefined })} keyboardType="number-pad" placeholder="Optional" placeholderTextColor={palette.neutral[500]} /></Field>
+                    <Field label="WHOLESALE (₹)"><PriceInput value={k.wholesalePrice} onChange={(n) => setPack({ wholesalePrice: n === 0 ? undefined : n })} placeholder="Optional" label={`${k.size} wholesale price`} /></Field>
                   </View>
                 </View>
               );
             }) : null}
             {retail && editing.isLoose ? (
-              <Field label="PRICE PER KG (₹)"><TextInput style={styles.input} value={editing.perKg ? String(editing.perKg) : ''} onChangeText={(v) => setEditing({ ...editing, perKg: parseInt(v.replace(/\D/g, '') || '0', 10) })} keyboardType="number-pad" placeholder="0" placeholderTextColor={palette.neutral[500]} /></Field>
+              <Field label="PRICE PER KG (₹)"><PriceInput value={editing.perKg} onChange={(n) => setEditing({ ...editing, perKg: n })} placeholder="0" label="Price per kg" /></Field>
             ) : null}
             {retail ? null : <Field label="PRICE (₹)"><TextInput style={styles.input} value={editing.price ? String(editing.price) : ''} onChangeText={(v) => setEditing({ ...editing, price: parseInt(v.replace(/\D/g, '') || '0', 10) })} keyboardType="number-pad" placeholder="0" placeholderTextColor={palette.neutral[500]} /></Field>}
             {retail ? null : (
@@ -108,7 +125,7 @@ export function ItemsManager({ visible, onClose }: { visible: boolean; onClose: 
             </TouchableOpacity>
 
             {editing.id ? (
-              <TouchableOpacity style={styles.deleteBtn} onPress={() => Alert.alert('Delete item?', editing.name || '', [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: async () => { await deleteProduct(editing.id!); setEditing(null); } }])}>
+              <TouchableOpacity style={styles.deleteBtn} onPress={() => Alert.alert('Delete item?', editing.name || '', [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => deleteProduct(editing.id!).then(() => setEditing(null)).catch((e) => Alert.alert('Could not delete', e?.message || 'Try again.')) }])}>
                 <Text style={styles.deleteText}>DELETE ITEM</Text>
               </TouchableOpacity>
             ) : null}
@@ -135,7 +152,7 @@ export function ItemsManager({ visible, onClose }: { visible: boolean; onClose: 
               ))
             )}
             {retail ? (
-              <Text style={styles.empty}>Tap a product to change its prices. To add a product, use Stock → New product.</Text>
+              <Text style={styles.empty}>Tap a product to change its prices. To add a product, go to Stock and tap + Product.</Text>
             ) : (
               <TouchableOpacity style={styles.addBtn} onPress={() => setEditing(blank())}>
                 <Text style={styles.addText}>+ ADD ITEM</Text>

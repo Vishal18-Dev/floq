@@ -67,14 +67,14 @@ describe('Bills — numbering, shared pages, payments, estimates, statements', (
     expect(r.status).toBe(400);
   });
 
-  it('only moves bill numbering forward', async () => {
-    const back = await request(app).put('/api/bills/numbering').set(headers).send({ next: 5 });
-    expect(back.status).toBe(400);
+  it('only moves bill numbering forward once a bill has gone out', async () => {
     const ok = await request(app).put('/api/bills/numbering').set(headers).send({ next: 1001 });
     expect(ok.body.nextNumber).toBe(1001);
     const o = (await sale({ paymentMethod: 'CASH', immediatePayment: true, items: [{ packId: 'nprod_vco_0', sellUnit: 'UNIT', quantity: 1 }] })).body.order;
     const s = await request(app).post(`/api/bills/${o.id}/share`).set(headers).send({});
     expect(s.body.number).toBe('1001');
+    const back = await request(app).put('/api/bills/numbering').set(headers).send({ next: 5 });
+    expect(back.status).toBe(400);
   });
 
   it('saves an estimate without touching stock and marks it billed later', async () => {

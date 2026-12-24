@@ -1,19 +1,23 @@
 import React, { useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Linking, Alert, TextInput } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, TextInput } from 'react-native';
 import { CreditCustomer } from '@floq/types';
 import { palette, fonts } from '../../theme';
 import { useT } from '../../i18n';
-import { INR, customerDays, isOverdue, retailPrefs } from '../../services/retail';
+import { INR, num, customerDays, isOverdue, retailPrefs } from '../../services/retail';
 import { useCustomersStore } from '../../store/useCustomersStore';
 import { EmptyState, HeroCard } from '../common/ui';
 import { StatementSheet } from '../bills/BillsScreens';
+import { openWhatsApp } from '../bills/SendSheet';
+import { useBack } from '../../hooks/useBack';
+import { useStoreStore } from '../../store/useStoreStore';
 
 export function DuesScreen({ customers, storeName, onOpenBills }: { customers: CreditCustomer[]; storeName: string; onOpenBills?: () => void }) {
   const { t } = useT();
-  const markPaid = useCustomersStore((s) => s.markPaid);
   const [openId, setOpenId] = useState<string | null>(null);
   const [remind, setRemind] = useState<CreditCustomer | null>(null);
   const [adding, setAdding] = useState(false);
+  const [paying, setPaying] = useState<CreditCustomer | null>(null);
+  const [editing, setEditing] = useState<CreditCustomer | null>(null);
   const [statement, setStatement] = useState<CreditCustomer | null>(null);
 
   const owing = customers.filter((c) => c.owes > 0);
@@ -27,17 +31,6 @@ export function DuesScreen({ customers, storeName, onOpenBills }: { customers: C
       Number(isOverdue(b)) - Number(isOverdue(a)) ||
       b.owes - a.owes
   );
-
-  const gotPaid = (c: CreditCustomer) => {
-    // Cash goes in the box and is counted at night, so ask how it was paid.
-    const pay = (method: 'CASH' | 'UPI') => () =>
-      markPaid(c.id, method).catch((e) => Alert.alert('Could not update', e?.message || 'Try again.'));
-    Alert.alert(`${INR(c.owes)} paid in full?`, `How did ${c.name} pay?`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'UPI', onPress: pay('UPI') },
-      { text: 'Cash', onPress: pay('CASH') },
-    ]);
-  };
 
   const addBtn = (
     <TouchableOpacity style={styles.addBtn} onPress={() => setAdding(true)} activeOpacity={0.85}>
@@ -72,7 +65,7 @@ export function DuesScreen({ customers, storeName, onOpenBills }: { customers: C
           <View style={styles.overdueCard}>
             <Text style={styles.overdueTitle}>Collect these first</Text>
             <Text style={styles.overdueText}>
-              {INR(overdue.reduce((s, c) => s + c.owes, 0))} is more than {retailPrefs().termDays} days old —{overdue.map((c) => c.name).join(' and ')}.
+              {INR(overdue.reduce((s, c) => s + c.owes, 0))} is more than {retailPrefs().termDays} days old: {overdue.slice(0, 3).map((c) => c.name).join(', ')}{overdue.length > 3 ? ` and ${overdue.length - 3} more` : ''}.
             </Text>
           </View>
         ) : null}
@@ -98,32 +91,39 @@ export function DuesScreen({ customers, storeName, onOpenBills }: { customers: C
                 style={styles.cardTop}
                 activeOpacity={0.7}
                 onPress={() => setOpenId(open ? null : c.id)}
-                disabled={paid}
+                accessibilityRole="button"
               >
                 <View style={{ flex: 1 }}>
                   <Text style={styles.name}>{c.name}</Text>
                   <Text style={styles.kind}>
                     {c.kind === 'SHOP' ? 'Shop' : 'Regular customer'}
-                    {c.owes > 0 ? ` · limit ${INR(c.creditLimit)}` : ''}
+                    {c.creditLimit > 0 ? ` · limit ${INR(c.creditLimit)}` : ''}
                   </Text>
                 </View>
                 <View style={{ alignItems: 'flex-end', gap: 4 }}>
                   <Text style={styles.owes}>{INR(c.owes)}</Text>
                   <Text style={[styles.chip, paid ? styles.chipPaid : late ? styles.chipLate : styles.chipDue]}>
-                    {paid ? 'Paid' : late ? `${days} days · overdue` : `${days} days`}
+                    {paid ? 'Paid' : late ? `${days} days · overdue` : days === 0 ? 'Since today' : days === 1 ? '1 day' : `${days} days`}
                   </Text>
                 </View>
               </TouchableOpacity>
-              {open && !paid ? (
-                <View style={styles.actions}>
-                  <TouchableOpacity style={styles.remindBtn} onPress={() => setRemind(c)}>
-                    <Text style={styles.remindText}>Remind</Text>
-                  </TouchableOpacity>
+              {open ? (
+                <View style={[styles.actions, { flexWrap: 'wrap' }]}>
+                  {!paid ? (
+                    <TouchableOpacity style={styles.paidBtn} onPress={() => setPaying(c)}>
+                      <Text style={styles.paidText}>Got paid</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                  {!paid ? (
+                    <TouchableOpacity style={styles.remindBtn} onPress={() => setRemind(c)}>
+                      <Text style={styles.remindText}>Remind</Text>
+                    </TouchableOpacity>
+                  ) : null}
                   <TouchableOpacity style={styles.remindBtn} onPress={() => setStatement(c)}>
                     <Text style={styles.remindText}>Statement</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={styles.paidBtn} onPress={() => gotPaid(c)}>
-                    <Text style={styles.paidText}>Got paid</Text>
+                  <TouchableOpacity style={styles.remindBtn} onPress={() => setEditing(c)}>
+                    <Text style={styles.remindText}>Edit</Text>
                   </TouchableOpacity>
                 </View>
               ) : null}
@@ -133,41 +133,113 @@ export function DuesScreen({ customers, storeName, onOpenBills }: { customers: C
       </ScrollView>
 
       {addSheet}
+      {paying ? <GotPaidSheet customer={paying} onClose={() => setPaying(null)} /> : null}
+      {editing ? <AddCustomerSheet edit={editing} onClose={() => setEditing(null)} /> : null}
       {statement ? <StatementSheet customer={statement} onClose={() => setStatement(null)} /> : null}
       {remind ? <RemindSheet customer={remind} storeName={storeName} onClose={() => setRemind(null)} /> : null}
     </View>
   );
 }
 
-/** Add a credit account. Used from Dues and from the bill's "Whose account?" picker. */
-export function AddCustomerSheet({ onClose, onAdded }: { onClose: () => void; onAdded?: (c: CreditCustomer) => void }) {
-  const addCustomer = useCustomersStore((s) => s.addCustomer);
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [kind, setKind] = useState<'REGULAR' | 'SHOP'>('REGULAR');
+/** Money received: all of it, or part. Clears the oldest bills first. */
+function GotPaidSheet({ customer, onClose }: { customer: CreditCustomer; onClose: () => void }) {
+  const markPaid = useCustomersStore((s) => s.markPaid);
+  const [amount, setAmount] = useState(String(customer.owes));
   const [busy, setBusy] = useState(false);
+  useBack(() => { if (!busy) onClose(); });
+  const amt = num(amount);
+  const valid = amt > 0 && amt <= customer.owes;
 
-  const save = async () => {
-    if (!name.trim() || busy) return;
+  // Cash goes in the box and is counted at night, so ask how it was paid.
+  const pay = async (method: 'CASH' | 'UPI') => {
+    if (!valid || busy) return;
     setBusy(true);
     try {
-      const c = await addCustomer({ name: name.trim(), kind, phone: phone.trim() || undefined });
+      await markPaid(customer.id, method, amt);
       onClose();
-      onAdded?.(c);
     } catch (e: any) {
-      Alert.alert('Could not add customer', e?.message || 'Try again.');
+      Alert.alert('Payment not saved', e?.network ? `${e.message} Check the balance before you enter it again.` : e?.message || 'Try again.');
       setBusy(false);
     }
   };
 
   return (
     <View style={styles.overlay}>
+      <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={() => { if (!busy) onClose(); }} />
+      <View style={styles.sheet}>
+        <View style={styles.sheetGrip} />
+        <Text style={styles.sheetTitle}>How much did {customer.name} pay?</Text>
+        <Text style={styles.sheetSub}>They owe {INR(customer.owes)}. Change the amount if they paid part of it.</Text>
+        <TextInput style={styles.input} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" selectTextOnFocus accessibilityLabel="Amount received" />
+        <Text style={styles.sheetSub}>
+          {!(amt > 0) ? 'Type the amount in numbers.' : amt > customer.owes ? `That is more than the ${INR(customer.owes)} they owe.` : amt < customer.owes ? `${INR(customer.owes - amt)} will still be due.` : 'This clears their account.'}
+        </Text>
+        <View style={styles.actions}>
+          {(['CASH', 'UPI'] as const).map((m) => (
+            <TouchableOpacity key={m} style={[styles.sendBtn, { flex: 1 }, (!valid || busy) && { opacity: 0.5 }]} disabled={!valid || busy} onPress={() => pay(m)}>
+              <Text style={styles.sendText}>{busy ? '…' : m === 'CASH' ? 'Paid cash' : 'Paid UPI'}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** Add a credit account, or change one. Used from Dues, shop orders and the
+ *  bill's "Whose account?" picker. */
+export function AddCustomerSheet({ onClose, onAdded, edit, shop }: { onClose: () => void; onAdded?: (c: CreditCustomer) => void; edit?: CreditCustomer; shop?: boolean }) {
+  const { addCustomer, updateCustomer, removeCustomer } = useCustomersStore();
+  const defaultLimit = useStoreStore((s) => s.settings?.defaultCreditLimit) || 0;
+  const [name, setName] = useState(edit?.name || '');
+  const [phone, setPhone] = useState(edit?.phone || '');
+  const [kind, setKind] = useState<'REGULAR' | 'SHOP'>(edit?.kind || (shop ? 'SHOP' : 'REGULAR'));
+  const [limit, setLimit] = useState(edit?.creditLimit ? String(edit.creditLimit) : '');
+  const [owes, setOwes] = useState('');
+  const [busy, setBusy] = useState(false);
+  useBack(() => { if (!busy) onClose(); });
+
+  const save = async () => {
+    if (!name.trim() || busy) return;
+    const digits = phone.replace(/\D/g, '').slice(-10);
+    if (phone.trim() && digits.length !== 10) return Alert.alert('Check the number', 'A WhatsApp number has 10 digits. Leave it blank if you don’t have it.');
+    const cap = limit.trim() ? num(limit) : 0;
+    const old = owes.trim() ? num(owes) : 0;
+    if (isNaN(cap) || isNaN(old)) return Alert.alert('Check the amount', 'Use numbers only, like 5000.');
+    setBusy(true);
+    try {
+      if (edit) {
+        await updateCustomer(edit.id, { name: name.trim(), kind, phone: digits, creditLimit: cap });
+        onClose();
+        return;
+      }
+      const c = await addCustomer({ name: name.trim(), kind, phone: digits || undefined, creditLimit: limit.trim() ? cap : undefined, owes: old || undefined });
+      onClose();
+      onAdded?.(c);
+    } catch (e: any) {
+      Alert.alert(edit ? 'Could not save' : 'Could not add customer', e?.message || 'Try again.');
+      setBusy(false);
+    }
+  };
+
+  const remove = () =>
+    Alert.alert(`Remove ${edit!.name}?`, 'Only for an account added by mistake.', [
+      { text: 'Keep', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: () => removeCustomer(edit!.id).then(onClose).catch((e) => Alert.alert('Not removed', e?.message || 'Try again.')) },
+    ]);
+
+  return (
+    <View style={styles.overlay}>
       <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={onClose} />
       <View style={styles.sheet}>
         <View style={styles.sheetGrip} />
-        <Text style={styles.sheetTitle}>New credit customer</Text>
-        <TextInput style={styles.input} placeholder="Name" value={name} onChangeText={setName} autoFocus placeholderTextColor={palette.neutral[600]} />
+        <Text style={styles.sheetTitle}>{edit ? 'Edit customer' : shop ? 'New shop' : 'New credit customer'}</Text>
+        <TextInput style={styles.input} placeholder="Name" value={name} onChangeText={setName} autoFocus={!edit} placeholderTextColor={palette.neutral[600]} />
         <TextInput style={styles.input} placeholder="WhatsApp number (optional)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholderTextColor={palette.neutral[600]} />
+        <TextInput style={styles.input} placeholder={edit || !defaultLimit ? 'Credit limit ₹ (blank for no limit)' : `Credit limit ₹ (blank for ${INR(defaultLimit)}, 0 for none)`} value={limit} onChangeText={setLimit} keyboardType="decimal-pad" placeholderTextColor={palette.neutral[600]} accessibilityLabel="Credit limit" />
+        {edit ? null : (
+          <TextInput style={styles.input} placeholder="Already owes you ₹ (old dues, optional)" value={owes} onChangeText={setOwes} keyboardType="decimal-pad" placeholderTextColor={palette.neutral[600]} accessibilityLabel="Already owes" />
+        )}
         <View style={styles.actions}>
           {(['REGULAR', 'SHOP'] as const).map((k) => (
             <TouchableOpacity key={k} style={[styles.kindBtn, kind === k && styles.kindOn]} onPress={() => setKind(k)}>
@@ -176,8 +248,11 @@ export function AddCustomerSheet({ onClose, onAdded }: { onClose: () => void; on
           ))}
         </View>
         <TouchableOpacity style={[styles.sendBtn, (!name.trim() || busy) && { opacity: 0.5 }]} onPress={save} disabled={!name.trim() || busy} activeOpacity={0.85}>
-          <Text style={styles.sendText}>{busy ? '…' : 'Add'}</Text>
+          <Text style={styles.sendText}>{busy ? '…' : edit ? 'Save' : 'Add'}</Text>
         </TouchableOpacity>
+        {edit && edit.owes === 0 ? (
+          <TouchableOpacity style={styles.removeBtn} onPress={remove} disabled={busy}><Text style={styles.remindText}>Remove this customer</Text></TouchableOpacity>
+        ) : null}
       </View>
     </View>
   );
@@ -185,18 +260,11 @@ export function AddCustomerSheet({ onClose, onAdded }: { onClose: () => void; on
 
 function RemindSheet({ customer, storeName, onClose }: { customer: CreditCustomer; storeName: string; onClose: () => void }) {
   const days = customerDays(customer);
-  const message = `Hello ${customer.name}, ${INR(customer.owes)} is due to ${storeName} for ${days} days. You can pay by UPI. Thank you.`;
+  const message = `Hello ${customer.name}, ${INR(customer.owes)} is due to ${storeName}${days > 0 ? `, since ${days} ${days === 1 ? 'day' : 'days'}` : ''}. You can pay by UPI. Thank you.`;
+  useBack(onClose);
 
   const send = async () => {
-    const text = encodeURIComponent(message);
-    const url = customer.phone
-      ? `https://wa.me/${customer.phone.replace(/[^\d]/g, '')}?text=${text}`
-      : `whatsapp://send?text=${text}`;
-    try {
-      await Linking.openURL(url);
-    } catch {
-      Alert.alert('WhatsApp not available', 'Install WhatsApp to send reminders, or call the customer.');
-    }
+    await openWhatsApp(customer.phone, message);
     onClose();
   };
 
@@ -237,9 +305,10 @@ const styles = StyleSheet.create({
   chipLate: { backgroundColor: palette.accentRamp[100], color: palette.accentRamp[600] },
   chipDue: { borderWidth: 1.5, borderColor: palette.neutral[600], color: palette.ink },
   actions: { flexDirection: 'row', gap: 8 },
-  remindBtn: { borderRadius: 14, flex: 1, minHeight: 48, backgroundColor: palette.bg, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: palette.dividerFaint },
+  removeBtn: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  remindBtn: { borderRadius: 14, flexGrow: 1, flexBasis: '45%', minHeight: 48, backgroundColor: palette.bg, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: palette.dividerFaint },
   remindText: { fontFamily: fonts.semibold, fontSize: 16, color: palette.ink },
-  paidBtn: { borderRadius: 14, flex: 1, minHeight: 48, backgroundColor: palette.successBg, alignItems: 'center', justifyContent: 'center' },
+  paidBtn: { borderRadius: 14, flexGrow: 1, flexBasis: '45%', minHeight: 48, backgroundColor: palette.successBg, alignItems: 'center', justifyContent: 'center' },
   paidText: { fontFamily: fonts.semibold, fontSize: 16, color: palette.success },
   overlay: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(28,27,26,0.45)', justifyContent: 'flex-end' },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: palette.bg, padding: 16, gap: 12 },

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, ScrollView, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, TextInput, TouchableOpacity, StyleSheet, Alert } from 'react-native';
 import { useAuthStore } from '../../store/useAuthStore';
 import { canManage } from '../../services/team';
 import { Product, Category, StoreSettings, CreditCustomer, Order } from '@floq/types';
@@ -10,9 +10,11 @@ import { UpiQr } from '../sell/UpiQr';
 import { AddCustomerSheet } from './DuesScreen';
 import { SendSheet } from '../bills/SendSheet';
 import { api } from '../../services/api';
+import { useBack } from '../../hooks/useBack';
 import { useStoreStore } from '../../store/useStoreStore';
 import {
   INR,
+  paisa,
   fmtG,
   entries,
   entryByKey,
@@ -26,10 +28,6 @@ import {
   chargeItemsFromCart,
   retailPrefs,
 } from '../../services/retail';
-
-// ponytail: fixed 5-day low-stock threshold; lift to a store setting if a
-// merchant wants to tune it.
-
 
 type Flow = null | 'pay' | 'cash' | 'upi' | 'credit' | 'estimate' | 'done';
 
@@ -94,6 +92,7 @@ export function CounterBill({
   const activeCatId = categories.find((c) => c.name === cat)?.id;
   const shelf = products.filter((p) => {
     if (!p.isLoose && !p.packs?.length) return false; // no pack = no price; can't be sold
+    if (!p.isAvailable) return false; // marked sold out in Items & prices
     const inCat = cat === 'All' || p.categoryId === activeCatId;
     const inSearch = !q || p.name.toLowerCase().includes(q) || (p.nameLocal || '').toLowerCase().includes(q);
     return inCat && inSearch;
@@ -123,14 +122,14 @@ export function CounterBill({
         total,
         method,
         customerName: customer?.name,
-        change: method === 'CASH' && tender ? Math.max(0, tender - total) : 0,
+        change: method === 'CASH' && tender ? Math.max(0, paisa(tender - total)) : 0,
         lines: lines.map((l) => ({ qty: l.qtyLabel, label: l.label, amount: INR(l.amount) })),
       });
       setCart({});
       setTender(null);
       setFlow('done');
     } catch (e: any) {
-      alert(e?.message || 'Could not complete the sale');
+      Alert.alert('Sale not saved', `${e?.message || 'Try again.'}\n\nThe bill is still here. Tap again when you are ready; it is never billed twice.`);
     } finally {
       setBusy(false);
     }
@@ -140,6 +139,14 @@ export function CounterBill({
     setLast(null);
     setFlow(null);
   };
+
+  useBack(() => {
+    if (busy) return;
+    if (sheetId) setSheetId(null);
+    else if (flow === 'done') newBill();
+    else if (flow === 'cash' || flow === 'upi' || flow === 'credit') setFlow('pay');
+    else setFlow(null);
+  }, !!sheetId || !!flow);
 
   return (
     <View style={styles.wrap}>
@@ -205,7 +212,7 @@ export function CounterBill({
                   <Text style={styles.rowPrice}>{priceLabel}</Text>
                   {lowE ? (
                     <Text style={styles.lowChip}>
-                      {lowE.loose ? `${Math.round(lowE.stock / 1000)} kg left` : `${(p.packs ?? []).length > 1 ? lowE.pack!.size + ': ' : ''}${lowE.stock} left`}
+                      {lowE.loose ? `${fmtG(lowE.stock)} left` : `${(p.packs ?? []).length > 1 ? lowE.pack!.size + ': ' : ''}${lowE.stock} left`}
                     </Text>
                   ) : null}
                   {inBill ? <Text style={styles.billChip}>{inBill}</Text> : null}
@@ -305,6 +312,7 @@ export function CounterBill({
         <CreditScreen
           total={total}
           customers={customers}
+          busy={busy}
           onBack={() => setFlow('pay')}
           onPick={(c) => commit('CREDIT', c)}
         />
@@ -365,7 +373,11 @@ function PackSheet({
                   <Text style={styles.stepQty}>{qty}</Text>
                   <TouchableOpacity
                     style={styles.stepUp}
-                    onPress={() => { if (qty < k.stock) setQty(k.id, qty + 1); }}
+                    accessibilityLabel={`Add one ${k.size}`}
+                    onPress={() => {
+                      if (qty < k.stock) setQty(k.id, qty + 1);
+                      else Alert.alert(out ? 'Out of stock' : `Only ${k.stock} in stock`, 'If more came in, add it first: Stock, then Stock arrived. Your bill stays here.');
+                    }}
                   >
                     <Text style={styles.stepGlyph}>+</Text>
                   </TouchableOpacity>
@@ -376,6 +388,7 @@ function PackSheet({
         ) : (
           <View style={{ gap: 10 }}>
             <Text style={styles.looseHint}>{INR(product.perKg ?? 0)} per kg · {fmtG(product.stockGrams ?? 0)} in stock</Text>
+            {looseQty > (product.stockGrams ?? 0) ? <Text style={styles.packStockLow}>That is more than the stock you have noted.</Text> : null}
             <View style={styles.chipGrid}>
               {[100, 250, 500, 1000].map((g) => {
                 const on = looseQty === g;
@@ -464,7 +477,7 @@ function CashScreen({
   onConfirm: () => void;
 }) {
   const options = tenderOptions(total);
-  const change = tender ? tender - total : 0;
+  const change = tender ? paisa(tender - total) : 0;
   return (
     <View style={styles.fullSheet}>
       <TouchableOpacity style={styles.back} onPress={onBack}><Text style={styles.backText}>← Back</Text></TouchableOpacity>
@@ -533,11 +546,13 @@ function UpiScreen({
 function CreditScreen({
   total,
   customers,
+  busy,
   onBack,
   onPick,
 }: {
   total: number;
   customers: CreditCustomer[];
+  busy: boolean;
   onBack: () => void;
   onPick: (c: CreditCustomer) => void;
 }) {
@@ -547,13 +562,13 @@ function CreditScreen({
     <View style={styles.fullSheet}>
       <TouchableOpacity style={styles.back} onPress={onBack}><Text style={styles.backText}>← Back</Text></TouchableOpacity>
       <Text style={styles.fullTitle}>Whose account?</Text>
-      <Text style={styles.fullSub}>{INR(total)} goes on their account. They get the bill on WhatsApp.</Text>
+      <Text style={styles.fullSub}>{busy ? 'Saving the bill…' : `${INR(total)} goes on their account. You can send them the bill next.`}</Text>
       <ScrollView style={{ flex: 1, marginTop: 8 }} contentContainerStyle={{ gap: 8 }}>
         {sorted.length === 0 ? (
           <Text style={styles.emptyShelf}>No credit customers yet.</Text>
         ) : (
           sorted.map((c) => (
-            <TouchableOpacity key={c.id} style={styles.custRow} onPress={() => onPick(c)}>
+            <TouchableOpacity key={c.id} style={[styles.custRow, busy && { opacity: 0.5 }]} disabled={busy} onPress={() => onPick(c)}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.custName}>{c.name}</Text>
                 <Text style={styles.custKind}>{c.kind === 'SHOP' ? 'Shop' : 'Regular customer'}</Text>
