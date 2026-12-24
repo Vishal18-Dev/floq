@@ -56,7 +56,7 @@ floq: Billing, Stock & Khata
 
 **Short description** (80 max)
 ```
-Billing, stock and khata for kirana shops. Works offline. Hindi, Tamil, Marathi.
+Billing, stock and khata for shops and food counters. Hindi, Tamil, Marathi.
 ```
 
 **Full description** (4,000 max)
@@ -84,7 +84,7 @@ CLOSE THE DAY
 • Close the day and look back at past days
 
 MADE FOR YOUR SHOP
-• Works offline: bills save on the phone and sync when the internet is back
+• Food counters work offline: cash sales save on the phone and sync when the internet is back
 • Add staff with their own login, and remove them any time
 • Food stalls get a token queue for orders
 • English with Hindi, Tamil or Marathi alongside
@@ -101,7 +101,7 @@ floq: बिलिंग, स्टॉक और खाता
 ```
 Short description:
 ```
-किराना दुकान के लिए तेज़ बिलिंग, स्टॉक और खाता। बिना इंटरनेट भी चलता है।
+किराना दुकान के लिए तेज़ बिलिंग, स्टॉक और खाता।
 ```
 Full description:
 ```
@@ -128,7 +128,7 @@ floq किराना दुकान, चाय की टपरी और �
 • दिन बंद कीजिए और पिछले दिन देखिए
 
 आपकी दुकान के लिए
-• बिना इंटरनेट भी चलता है: इंटरनेट आते ही बिल सिंक हो जाते हैं
+• फूड काउंटर बिना इंटरनेट भी चलता है: इंटरनेट आते ही कैश बिल सिंक हो जाते हैं
 • स्टाफ़ को अलग लॉगिन दीजिए, और जब चाहें हटाइए
 • खाने के स्टॉल के लिए टोकन कतार
 • अंग्रेज़ी के साथ हिंदी, तमिल या मराठी
@@ -155,7 +155,7 @@ Hindi:
 - Declare target group (adults, 18+) and content rating before listing.
 - Subscription disclosure (policy §6): price, billing period, what happens when the trial ends, and how to cancel. The subscribe screen and the pricing line above cover this. It's manual UPI with no auto-renewal, so there is nothing to cancel.
 - Privacy policy: the app links to `https://floqapp.in/privacy/` and `/terms/` from signup and Settings, so the domain must be live before review.
-- Icon: `brand/floq-brand-assets/02_app-icon/android/play-store-icon-512.png`. Screenshots: see section 5.
+- Icon: `store/phonepe-appstore/icon-512.png`. Screenshots: see section 5.
 - Reviewer login: `docs/store-review-setup.md` §1.
 
 PhonePe Appstore auto-translates the listing into 12 Indian languages; paste the Hindi text above over its Hindi translation. Tamil and Marathi match the app's languages. Get them translated by a native speaker, not machine-translated.
@@ -164,7 +164,7 @@ PhonePe Appstore auto-translates the listing into 12 Indian languages; paste the
 
 | Asset | Size | Notes |
 |---|---|---|
-| App icon | 512 × 512 PNG, 32-bit, no transparency on Play | Export from the brand icon (amber "q") |
+| App icon | 512 × 512 PNG, 32-bit, no transparency on Play | Export from the brand icon (lime "q") |
 | Feature graphic | 1024 × 500 PNG/JPG | Play only. Keep text short; it gets cropped on some screens |
 | Phone screenshots | 2–8, 9:16 or 16:9, 320–3840 px per side | Show: billing screen, stock, khata, day summary, Hindi screen. Use the demo shop, never a real merchant's data |
 

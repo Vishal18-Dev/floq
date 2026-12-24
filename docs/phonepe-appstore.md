@@ -12,7 +12,7 @@ PhonePe renamed Indus Appstore to **PhonePe Appstore** on 28 Oct 2026. The devel
 | Signing | Properly signed release build; keep the key for every update | Same EAS keystore as the beta APK and Play, so beta merchants can update in place |
 | Title, type, category, age group | Required | Apps → **Business**, age group **18+** |
 | Icon | 512 × 512 PNG (32-bit), ≤ 1024 KB, no rounded corners or masks | `store/phonepe-appstore/icon-512.png` |
-| Screenshots | 2–8, PNG or JPEG, ≤ 8 MB each, must show the **real current app** | **Still needed:** take them on a phone from the demo shop (see below) |
+| Screenshots | 2–8, PNG or JPEG, ≤ 8 MB each, must show the **real current app** | `store/phonepe-appstore/screenshots/` (6, see below) |
 | Feature graphic | 1024 × 500 PNG/JPEG, ≤ 5 MB (promotional placements) | `store/phonepe-appstore/feature-graphic-1024x500.png` |
 | Short description | Up to **200** characters | Below |
 | Long description | Up to 4,000 characters | Below |
@@ -48,18 +48,11 @@ eas update --channel production --message "..."
 
 Before each new store upload, bump `android.versionCode` in `app.json`. The store refuses a version code it has already seen, and Android refuses to update to a lower one.
 
-## Screenshots (Vishal, on a phone)
+## Screenshots
 
-Sign in with the reviewer demo shop (`docs/store-review-setup.md` §1), never a real merchant's shop. Take 4–6 portrait screenshots with the phone's own screenshot button:
+`store/phonepe-appstore/screenshots/` holds six 1080 × 2160 screenshots of the current app with sample shops: counter bill, shop order, dues, stock, day and food counter. They come from the app's own code running in a browser (Dec 24 2026), so check them against your phone before you upload. If anything looks different, take your own instead: sign in with the reviewer demo shop (`docs/store-review-setup.md` §1), never a real merchant's shop.
 
-1. Counter bill with a few items added
-2. Stock list showing a low-stock item
-3. Khata: a customer with dues and the WhatsApp reminder button
-4. Day summary
-5. The same billing screen in Hindi
-6. Token queue (food mode), if the demo shop has it on
-
-Don't use the landing-page images in `apps/web/assets/`. They come from the design mock-ups, which don't match the shipped app's colours, and the store rejects screenshots that don't show the real app.
+Retake them whenever the app's look changes. The store rejects screenshots that don't show the real app.
 
 ## Listing text
 
@@ -68,14 +61,14 @@ Don't use the landing-page images in `apps/web/assets/`. They come from the desi
 floq: Billing, Stock & Khata
 ```
 
-**Short description** (166 of 200 characters)
+**Short description** (168 of 200 characters)
 ```
-Fast billing, stock and khata (credit book) for kirana shops, tea stalls and food counters. UPI QR, WhatsApp reminders, works offline. English, Hindi, Tamil, Marathi.
+Fast billing, stock and khata (credit book) for kirana shops, distributors, tea stalls and food counters. UPI QR and WhatsApp reminders. English, Hindi, Tamil, Marathi.
 ```
 
 **Short description, Hindi**
 ```
-किराना दुकान, चाय की टपरी और खाने के काउंटर के लिए तेज़ बिलिंग, स्टॉक और खाता (उधार)। UPI QR, WhatsApp पर याद दिलाना, बिना इंटरनेट भी चलता है।
+किराना दुकान, चाय की टपरी और खाने के काउंटर के लिए तेज़ बिलिंग, स्टॉक और खाता (उधार)। UPI QR, WhatsApp पर याद दिलाना।
 ```
 
 **Long description:** the English and Hindi full descriptions in `docs/store-listing.md` §3, plus the pricing line from §4 at the end. PhonePe allows the price and the in-app UPI payment to be mentioned.
