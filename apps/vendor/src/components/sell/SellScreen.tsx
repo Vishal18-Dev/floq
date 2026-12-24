@@ -31,7 +31,7 @@ interface Props {
 type Phase = 'SELL' | 'PAY' | 'CASH' | 'UPI' | 'TICKET';
 type CartItem = { product: Product; quantity: number };
 
-// Food counter Sell — design 4a. White tiles on Milk, Marigold for the one
+// Food counter Sell — design 4a. White tiles on paper, lime for the one
 // primary action, pay sheet → cash / UPI → token.
 export const SellScreen: React.FC<Props> = ({ products, dailySummary, settings, onCharge, onToggleAvailability }) => {
   const { bi, t, lang, localFont } = useT();
@@ -391,7 +391,7 @@ const styles = StyleSheet.create({
 
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8, paddingHorizontal: 16, paddingBottom: 12 },
   tile: { borderRadius: 14, width: '48.8%', minHeight: 104, backgroundColor: palette.card, padding: 14, gap: 8 },
-  tileIn: { borderWidth: 2, borderColor: palette.highlight, padding: 12 },
+  tileIn: { borderWidth: 2, borderColor: palette.ink, padding: 12 },
   tileStock: { borderWidth: 1.5, borderColor: palette.neutral[600], padding: 12.5 },
   tileOut: { opacity: 0.45 },
   tileTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
@@ -425,7 +425,7 @@ const styles = StyleSheet.create({
   primaryLabelOff: { color: palette.neutral[600] },
   primarySub: { fontFamily: fonts.body, fontSize: 14, color: palette.onHighlight },
 
-  scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(28,27,26,0.45)' },
+  scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(16,19,23,0.45)' },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: palette.bg, paddingHorizontal: 16, paddingTop: 20, paddingBottom: 16, gap: 12 },
   grip: { width: 40, height: 4, borderRadius: 2, backgroundColor: palette.surface, alignSelf: 'center' },
   dueAmt: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 44, lineHeight: 48, color: palette.ink },

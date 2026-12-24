@@ -265,7 +265,7 @@ const st = StyleSheet.create({
   title: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 26, color: palette.ink, flex: 1 },
   toast: { borderRadius: 14, marginHorizontal: 16, marginTop: 4, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: palette.successBg, color: palette.success, fontFamily: fonts.semibold, fontSize: 16 },
   body: { padding: 16, paddingTop: 8, gap: 18, paddingBottom: 40 },
-  label: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 13, letterSpacing: 0.3, color: palette.link, paddingHorizontal: 4 },
+  label: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 13, letterSpacing: 0.3, color: palette.neutral[600], paddingHorizontal: 4 },
   card: { borderRadius: 14, backgroundColor: palette.card, padding: 14, gap: 14 },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 64, marginTop: 4 },
   rowTitle: { fontFamily: fonts.semibold, fontSize: 16, color: palette.ink },

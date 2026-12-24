@@ -907,7 +907,7 @@ function DoneStep({ s, isShop }: { s: S; isShop: boolean }) {
       <View style={{ gap: 6 }}>
         {rows.map(([label, value, ok], i) => (
           <View key={i} style={styles.doneRow}>
-            <View style={[styles.dot, { backgroundColor: ok ? palette.success : palette.highlight }]} />
+            <View style={[styles.dot, { backgroundColor: ok ? palette.success : palette.neutral[400] }]} />
             <View style={{ flex: 1 }}><Text style={styles.rowSub}>{label}</Text><Text style={styles.rowName}>{value}</Text></View>
           </View>
         ))}
@@ -976,9 +976,9 @@ const styles = StyleSheet.create({
   wordmark: { width: 132, height: 66, alignSelf: 'flex-start' },
   welcomeHero: { borderRadius: 22, paddingTop: 28, paddingHorizontal: 22, paddingBottom: 24, gap: 22 },
   hero: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 34, lineHeight: 38, letterSpacing: -0.7, color: palette.bg },
-  heroLocal: { fontFamily: fonts.body, fontSize: 18, lineHeight: 24, color: '#D9CCB0' },
+  heroLocal: { fontFamily: fonts.body, fontSize: 18, lineHeight: 24, color: palette.onDarkMuted },
   heroChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  heroChip: { fontFamily: fonts.semibold, fontSize: 14, color: palette.bg, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, overflow: 'hidden', backgroundColor: 'rgba(255,246,227,0.1)', borderWidth: 1, borderColor: 'rgba(255,246,227,0.16)' },
+  heroChip: { fontFamily: fonts.semibold, fontSize: 14, color: palette.bg, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, overflow: 'hidden', backgroundColor: 'rgba(244,245,241,0.1)', borderWidth: 1, borderColor: 'rgba(244,245,241,0.16)' },
   heroChipOn: { fontFamily: fonts.heading, fontWeight: '800', color: palette.ink, backgroundColor: palette.highlight, borderColor: palette.highlight },
 
   fieldLabel: { fontFamily: fonts.semibold, fontSize: 13, color: palette.neutral[600] },
@@ -1058,7 +1058,7 @@ const styles = StyleSheet.create({
   ctaArrow: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 22, color: palette.onHighlight },
   skipBtn: { minHeight: 44, justifyContent: 'center' }, skipText: { fontFamily: fonts.semibold, fontSize: 15, color: palette.neutral[600] },
 
-  dialogWrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(28,27,26,0.45)', justifyContent: 'flex-end' },
+  dialogWrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(16,19,23,0.45)', justifyContent: 'flex-end' },
   dialogCard: { borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: palette.bg, padding: 16, paddingBottom: 24, gap: 12 },
   dialogTitle: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 22, color: palette.ink },
   dialogBody: { fontFamily: fonts.body, fontSize: 15, lineHeight: 21, color: palette.neutral[600] },

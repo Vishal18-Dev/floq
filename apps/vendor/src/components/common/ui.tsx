@@ -166,7 +166,7 @@ export function PrimaryBar({
   disabled?: boolean;
   minHeight?: number;
 }) {
-  // v1.0: the primary bar is Marigold with Charcoal text; 'ink' is the Charcoal secondary.
+  // the primary bar is lime with Charcoal text; 'ink' is the Charcoal secondary.
   const bg = tone === 'accent' ? palette.highlight : tone === 'ink' ? palette.ink : palette.bg;
   const fg = tone === 'accent' ? palette.onHighlight : tone === 'outline' ? palette.ink : palette.onAccent;
   return (
@@ -194,7 +194,7 @@ export function PrimaryBar({
 
 /**
  * Hero card (welcome, Dues "To collect", Day "Today's sales"): a flat charcoal
- * card per floq v1.0 (no glows or gradients). Text on it is milk; marigold
+ * card per floq v1.0 (no glows or gradients). Text on it is paper; lime
  * accents are allowed on charcoal.
  */
 export function HeroCard({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {

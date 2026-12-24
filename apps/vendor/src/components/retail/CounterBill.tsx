@@ -682,7 +682,7 @@ const styles = StyleSheet.create({
   shelf: { flex: 1 },
   emptyShelf: { fontFamily: fonts.body, fontSize: 14, color: palette.neutral[600], textAlign: 'center', paddingVertical: 40 },
   row: { borderRadius: 14, backgroundColor: palette.card, padding: 14, flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
-  rowInBill: { borderWidth: 2, borderColor: palette.highlight },
+  rowInBill: { borderWidth: 2, borderColor: palette.ink },
   rowName: { fontFamily: fonts.semibold, fontSize: 16, color: palette.ink, lineHeight: 20 },
   rowLocal: { fontSize: 14, color: palette.neutral[600], lineHeight: 18 },
   rowSizes: { fontFamily: fonts.body, fontSize: 14, color: palette.neutral[600], marginTop: 2 },
@@ -704,7 +704,7 @@ const styles = StyleSheet.create({
   chargeSub: { fontFamily: fonts.body, fontSize: 13, color: palette.onHighlight },
   chargeTotal: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 28, color: palette.onHighlight },
 
-  overlay: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(28,27,26,0.45)', justifyContent: 'flex-end' },
+  overlay: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(16,19,23,0.45)', justifyContent: 'flex-end' },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: palette.bg, padding: 16, gap: 12 },
   sheetGrip: { width: 40, height: 4, borderRadius: 2, backgroundColor: palette.surface, alignSelf: 'center' },
   sheetTitle: { fontFamily: fonts.semibold, fontSize: 20, color: palette.ink },

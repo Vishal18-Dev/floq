@@ -338,7 +338,7 @@ const st = StyleSheet.create({
   error: { borderRadius: 14, marginHorizontal: 16, marginTop: 4, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: palette.accentRamp[100], color: palette.accentRamp[600], fontFamily: fonts.semibold, fontSize: 16 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 8 },
   body: { padding: 16, paddingTop: 8, gap: 18, paddingBottom: 24 },
-  label: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 13, letterSpacing: 0.3, color: palette.link, paddingHorizontal: 4 },
+  label: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 13, letterSpacing: 0.3, color: palette.neutral[600], paddingHorizontal: 4 },
   card: { borderRadius: 14, backgroundColor: palette.card },
   pad: { padding: 14 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12, minHeight: 72 },

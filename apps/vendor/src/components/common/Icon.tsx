@@ -40,7 +40,7 @@ interface IconProps {
   color?: string;
 }
 
-export const Icon: React.FC<IconProps> = ({ name, size = 20, color = '#1C1B1A' }) => {
+export const Icon: React.FC<IconProps> = ({ name, size = 20, color = '#101317' }) => {
   switch (name) {
     case 'shopping-bag':
       return (

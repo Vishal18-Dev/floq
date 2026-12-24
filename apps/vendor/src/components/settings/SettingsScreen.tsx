@@ -564,7 +564,7 @@ const styles = StyleSheet.create({
   initial: { borderRadius: 8, width: 52, height: 52, backgroundColor: palette.highlight, alignItems: 'center', justifyContent: 'center' },
   initialText: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 24, color: palette.onHighlight },
   profileName: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 20, color: palette.ink },
-  sectionLabel: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 13, letterSpacing: 0.3, color: palette.link, paddingHorizontal: 4 },
+  sectionLabel: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 13, letterSpacing: 0.3, color: palette.neutral[600], paddingHorizontal: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12, minHeight: 64 },
   rowCol: { paddingHorizontal: 14, paddingVertical: 12, gap: 8 },
   rule: { borderTopWidth: 1, borderTopColor: palette.surface },

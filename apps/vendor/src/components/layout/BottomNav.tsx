@@ -22,7 +22,7 @@ interface BottomNavProps {
   manager: boolean;
 }
 
-// v3 layout, floq v1.0 colours: floating charcoal bar; the active tab fills marigold.
+// v3 layout, floating charcoal bar; the active tab fills lime.
 export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onChangeTab, mode, queueCount, overdueCount = 0, creditEnabled = true, manager }) => {
   const { bi } = useT();
 
