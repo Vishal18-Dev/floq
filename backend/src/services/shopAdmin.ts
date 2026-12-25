@@ -66,7 +66,7 @@ export async function getShop(shopId: string) {
   const shop = await findShop(shopId);
   const [people, payments, status] = await Promise.all([
     query('SELECT id, name, phone, role, status, last_active_at FROM users WHERE merchant_id = $1 ORDER BY created_at', [shop.merchant_id]),
-    query('SELECT id, plan, amount, upi_reference, status, submitted_at FROM subscription_payments WHERE store_id = $1 ORDER BY submitted_at DESC', [shopId]),
+    query('SELECT id, plan, tier, amount, upi_reference, status, submitted_at FROM subscription_payments WHERE store_id = $1 ORDER BY submitted_at DESC', [shopId]),
     // Read as is: looking at a shop must not start its free trial.
     queryOne('SELECT store_id FROM subscriptions WHERE store_id = $1', [shopId]).then((row) => (row ? subscriptionService.getStatus(shopId) : null)),
   ]);
@@ -79,7 +79,7 @@ export async function getShop(shopId: string) {
     mode: shop.mode,
     isTest: Boolean(shop.is_test),
     joinedAt: shop.created_at,
-    subscription: status && { status: status.status, plan: status.plan, daysLeft: status.daysLeft, endsAt: status.status === 'active' || status.plan ? status.currentPeriodEnd : status.trialEndsAt },
+    subscription: status && { status: status.status, plan: status.plan, tier: status.tier, daysLeft: status.daysLeft, endsAt: status.status === 'active' || status.plan ? status.currentPeriodEnd : status.trialEndsAt },
     people: people.map((p) => ({
       id: p.id,
       name: p.name,
@@ -88,7 +88,7 @@ export async function getShop(shopId: string) {
       blocked: Boolean(p.status && p.status !== 'ACTIVE'),
       lastActiveAt: p.last_active_at || null,
     })),
-    payments: payments.map((p) => ({ id: p.id, plan: p.plan, amount: Number(p.amount), upiReference: p.upi_reference || null, status: p.status, submittedAt: p.submitted_at })),
+    payments: payments.map((p) => ({ id: p.id, plan: p.plan, tier: p.tier || null, amount: Number(p.amount), upiReference: p.upi_reference || null, status: p.status, submittedAt: p.submitted_at })),
   };
 }
 

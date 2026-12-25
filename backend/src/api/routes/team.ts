@@ -2,6 +2,8 @@ import { Router, Response } from 'express';
 import crypto from 'crypto';
 import { CreateInviteSchema, UpdateMemberSchema } from '@floq/validation';
 import { AuthenticatedRequest, requireRole } from '../middleware/auth';
+import { BASIC_HELPERS } from '../../services/plans';
+import { subscriptionService } from '../../services/subscriptionService';
 import { effectiveStatus } from './invites';
 import { query, queryOne, transaction } from '../../db';
 import { auditLogger } from '../../services/auditLogger';
@@ -82,6 +84,18 @@ router.post('/invites', requireRole('OWNER', 'MANAGER'), async (req: Authenticat
       return;
     }
     if (pending) await query("UPDATE staff_invites SET status = 'EXPIRED' WHERE id = $1", [pending.id]);
+
+    // People already in stay, even when they are more than Basic allows.
+    if (!(await subscriptionService.hasStandard(store.id))) {
+      const [team, open] = await Promise.all([
+        query("SELECT id FROM users WHERE merchant_id = $1 AND role <> 'OWNER'", [store.merchant_id]),
+        query("SELECT status, expires_at FROM staff_invites WHERE store_id = $1 AND status = 'PENDING'", [store.id]),
+      ]);
+      if (team.length + open.filter((i) => effectiveStatus(i) === 'PENDING').length >= BASIC_HELPERS) {
+        res.status(402).json({ error: 'STANDARD_ONLY', message: 'Basic is for you and one helper. More people are part of the Standard plan.' });
+        return;
+      }
+    }
 
     // Generate a unique code (retry on the rare collision).
     let code = genCode();

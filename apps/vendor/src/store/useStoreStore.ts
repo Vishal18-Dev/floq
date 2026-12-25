@@ -1,12 +1,16 @@
 import { create } from 'zustand';
 import { Store, StoreSettings } from '@floq/types';
-import { api, StoreProfile, SubscriptionStatus } from '../services/api';
+import { api, PlanOffer, StoreProfile, SubscriptionStatus } from '../services/api';
 import { NativeStorageService } from '../services/storage';
 
 interface StoreState {
   store: Store | null;
   settings: StoreSettings | null;
   subscription: SubscriptionStatus | null;
+  /** The plans screen is open, on this plan if one is named. */
+  plans: { pick?: PlanOffer['tier'] } | null;
+  openPlans: (pick?: PlanOffer['tier']) => void;
+  closePlans: () => void;
   isLoading: boolean;
   error: string | null;
   loadStore: () => Promise<void>;
@@ -22,6 +26,9 @@ export const useStoreStore = create<StoreState>((set, get) => ({
   store: null,
   settings: null,
   subscription: null,
+  plans: null,
+  openPlans: (pick) => set({ plans: { pick } }),
+  closePlans: () => set({ plans: null }),
   isLoading: false,
   error: null,
 
