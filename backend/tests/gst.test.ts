@@ -90,6 +90,26 @@ describe('GST invoices', () => {
     expect((await get('/api/stores')).status).toBeLessThan(500);
   });
 
+  it('is part of Standard, but a shop that moves to Basic keeps making its invoices', async () => {
+    await turnOn();
+    const o = (await sale({ items: [pack(1)] })).order;
+    const past = new Date(Date.now() - 86400000).toISOString();
+    const ahead = new Date(Date.now() + 86400000 * 20).toISOString();
+    await get('/api/subscription');
+    await execute('UPDATE stores SET early_price = false WHERE id = $1', [STORE]);
+    await execute("UPDATE subscriptions SET tier = 'basic', status = 'active', trial_ends_at = $1, current_period_end = $2 WHERE store_id = $3", [past, ahead, STORE]);
+
+    expect((await sale({ items: [pack(1)] })).order.invoiceNumber).toBe(`INV/${fy}/2`);
+    expect((await put('/api/gst', { on: true, legalName: 'Nila LLP' })).status).toBe(200);
+    expect((await get(`/api/gst/invoices/${o.id}`)).status).toBe(200);
+    expect((await get(`/api/gst/report?period=${month}`)).status).toBe(200);
+
+    expect((await put('/api/gst', { on: false })).status).toBe(200);
+    const again = await put('/api/gst', { on: true });
+    expect(again.status).toBe(402);
+    expect(JSON.stringify(again.body)).toContain('Making GST invoices is part of the Standard plan');
+  });
+
   it('leaves shops without GST exactly as they were', async () => {
     const o = (await sale({ items: [pack(1)] })).order;
     expect(o.invoiceNumber).toBeUndefined();

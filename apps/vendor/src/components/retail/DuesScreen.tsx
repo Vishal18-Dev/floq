@@ -10,11 +10,13 @@ import { EmptyState, HeroCard } from '../common/ui';
 import { StatementSheet } from '../bills/BillsScreens';
 import { openWhatsApp } from '../bills/SendSheet';
 import { StatePicker } from '../bills/GstScreens';
+import { StandardOnly, useBasicOnly } from '../subscription/StandardOnly';
 import { useBack } from '../../hooks/useBack';
 import { useStoreStore } from '../../store/useStoreStore';
 
 export function DuesScreen({ customers, storeName, onOpenBills }: { customers: CreditCustomer[]; storeName: string; onOpenBills?: () => void }) {
   const { t } = useT();
+  const basicOnly = useBasicOnly();
   const [openId, setOpenId] = useState<string | null>(null);
   const [remind, setRemind] = useState<CreditCustomer | null>(null);
   const [adding, setAdding] = useState(false);
@@ -137,8 +139,21 @@ export function DuesScreen({ customers, storeName, onOpenBills }: { customers: C
       {addSheet}
       {paying ? <GotPaidSheet customer={paying} onClose={() => setPaying(null)} /> : null}
       {editing ? <AddCustomerSheet edit={editing} onClose={() => setEditing(null)} /> : null}
-      {statement ? <StatementSheet customer={statement} onClose={() => setStatement(null)} /> : null}
+      {statement ? (basicOnly ? <LockedStatement onClose={() => setStatement(null)} /> : <StatementSheet customer={statement} onClose={() => setStatement(null)} />) : null}
       {remind ? <RemindSheet customer={remind} storeName={storeName} onClose={() => setRemind(null)} /> : null}
+    </View>
+  );
+}
+
+function LockedStatement({ onClose }: { onClose: () => void }) {
+  useBack(onClose);
+  return (
+    <View style={styles.overlay}>
+      <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={onClose} accessibilityLabel="Close" />
+      <View style={styles.sheet}>
+        <View style={styles.sheetGrip} />
+        <StandardOnly title="Send an account statement" body="One page with every bill and payment, and what is left to pay. Reminders on WhatsApp still work on Basic." />
+      </View>
     </View>
   );
 }

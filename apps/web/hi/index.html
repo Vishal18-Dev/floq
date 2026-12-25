@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>floq: aapke counter ke liye billing, UPI aur token</title>
-<meta name="description" content="Ek tap mein bill, apne QR pe UPI, aur har customer ki line chalti rahe. Chai ki tapri ho ya kirana store, sabke liye. 7 din free, phir ₹49 mahina.">
+<meta name="description" content="Ek tap mein bill, apne QR pe UPI, aur har customer ki line chalti rahe. Chai ki tapri ho ya kirana store, sabke liye. 7 din free, phir ₹99 mahine se.">
 <meta name="theme-color" content="#101317">
 <link rel="canonical" href="https://floqapp.in/hi/">
 <link rel="alternate" hreflang="en" href="https://floqapp.in/">
@@ -13,7 +13,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="floq">
 <meta property="og:title" content="floq: aapke counter ke liye billing, UPI aur token">
-<meta property="og:description" content="Ek tap mein bill, apne QR pe UPI, aur har customer ki line chalti rahe. Chai ki tapri ho ya kirana store, sabke liye. 7 din free, phir ₹49 mahina.">
+<meta property="og:description" content="Ek tap mein bill, apne QR pe UPI, aur har customer ki line chalti rahe. Chai ki tapri ho ya kirana store, sabke liye. 7 din free, phir ₹99 mahine se.">
 <meta property="og:url" content="https://floqapp.in/hi/">
 <meta property="og:locale" content="hi_IN">
 <link rel="icon" href="../favicon.svg?v=2" type="image/svg+xml">
@@ -26,7 +26,18 @@ body{margin:0;background:#F4F5F1;color:#101317;font-family:'Anek Latin',system-u
 a{color:#2B4BEB}a:hover{color:#101317}
 *:focus-visible{outline:3px solid #C9F158;outline-offset:2px}
 summary{list-style-position:outside}
+.plans-pick{position:absolute;width:1px;height:1px;opacity:0;margin:0}
+.plans-tabs{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;padding:4px;border-radius:26px;background:#FFFFFF;margin:0 auto}
+.plans-tabs label{display:flex;align-items:center;justify-content:center;min-height:48px;padding:0 24px;border-radius:999px;font-size:17px;font-weight:700;cursor:pointer}
+#for-food:checked~.plans-tabs label[for=for-food],#for-shop:checked~.plans-tabs label[for=for-shop]{background:#101317;color:#F4F5F1}
+#for-food:focus-visible~.plans-tabs label[for=for-food],#for-shop:focus-visible~.plans-tabs label[for=for-shop]{outline:3px solid #2B4BEB;outline-offset:2px}
+#for-food:checked~.plans-shop,#for-shop:checked~.plans-food{display:none}
+.plans-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:12px;font-size:16px;line-height:22px}
+.plans-list li{position:relative;padding-left:26px}
+.plans-list li::before{content:"\2713";position:absolute;left:0;font-weight:700}
 @media (max-width: 760px){
+  .plans-tabs{flex-wrap:nowrap;align-self:stretch;margin:0}
+  .plans-tabs label{flex:1 1 auto;padding:0 10px;font-size:16px;text-align:center}
   .nav-pill{display:none !important}
   .hero-visual{min-height:560px !important}
 }
@@ -78,7 +89,7 @@ summary{list-style-position:outside}
         </div>
       </div>
       <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; font-size: 16px; color: #C4C9D1">
-        <span>7 din free, phir ₹49 mahina</span>
+        <span>7 din free, phir ₹99 mahine se</span>
         <span aria-hidden="true" style="width: 4px; height: 4px; border-radius: 999px; background: #5B626C"></span>
         <a href="#setup" style="color: #F4F5F1; font-weight: 600">Free setup ke liye WhatsApp karein</a>
       </div>
@@ -156,7 +167,7 @@ summary{list-style-position:outside}
     <div style="display: flex; flex-direction: column; gap: 6px; padding: 36px 24px; text-align: center"><span style="font-size: clamp(40px, 7vw, 56px); font-weight: 600; letter-spacing: -0.03em">1 tap</span><span style="font-size: 16px; color: #5B626C">items se bill tak</span></div>
     <div style="display: flex; flex-direction: column; gap: 6px; padding: 36px 24px; text-align: center"><span style="font-size: clamp(40px, 7vw, 56px); font-weight: 600; letter-spacing: -0.03em">0</span><span style="font-size: 16px; color: #5B626C">bechne ke liye internet ki zaroorat</span></div>
     <div style="display: flex; flex-direction: column; gap: 6px; padding: 36px 24px; text-align: center"><span style="font-size: clamp(40px, 7vw, 56px); font-weight: 600; letter-spacing: -0.03em">5</span><span style="font-size: 16px; color: #5B626C">bhashaon mein app</span></div>
-    <div style="display: flex; flex-direction: column; gap: 6px; padding: 36px 24px; text-align: center"><span style="font-size: clamp(40px, 7vw, 56px); font-weight: 600; letter-spacing: -0.03em">₹49</span><span style="font-size: 16px; color: #5B626C">mahina, 7 free din ke baad</span></div>
+    <div style="display: flex; flex-direction: column; gap: 6px; padding: 36px 24px; text-align: center"><span style="font-size: clamp(40px, 7vw, 56px); font-weight: 600; letter-spacing: -0.03em">₹99</span><span style="font-size: 16px; color: #5B626C">mahina, 7 free din ke baad</span></div>
   </div>
 </section>
 
@@ -256,32 +267,113 @@ summary{list-style-position:outside}
 </section>
 
 <section id="pricing" style="background: #ECEEE8; padding: 112px 24px">
-  <div style="max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 48px">
+  <div style="max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 40px">
     <div style="display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center">
       <span style="padding: 6px 14px; border-radius: 999px; background: #101317; color: #C9F158; font-size: 13px; font-weight: 700; letter-spacing: 0.06em">DAAM</span>
-      <h2 style="margin: 0; font-size: clamp(34px, 6.5vw, 52px); line-height: 1.05; font-weight: 600; letter-spacing: -0.025em">Roz ki ek chai se bhi <span style="font-family: 'Instrument Serif', Georgia, serif; font-style: italic; font-weight: 400">kam</span></h2>
+      <h2 style="margin: 0; font-size: clamp(34px, 6.5vw, 52px); line-height: 1.05; font-weight: 600; letter-spacing: -0.025em">Roz ki ek chai se bhi<span style="font-family: 'Instrument Serif', Georgia, serif; font-style: italic; font-weight: 400; white-space: nowrap"> kam</span></h2>
       <p style="margin: 0; font-size: 19px; line-height: 28px; color: #5B626C">Har plan 7 din free se shuru. UPI se pay karein. Kabhi bhi band karein.</p>
     </div>
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; max-width: 840px; width: 100%; margin: 0 auto">
-      <div style="display: flex; flex-direction: column; gap: 20px; padding: 36px; border-radius: 18px; background: #FFFFFF">
-        <span style="font-size: 18px; font-weight: 700">Mahina</span>
-        <span style="display: flex; align-items: baseline; gap: 6px"><span style="font-size: clamp(48px, 9vw, 64px); font-weight: 600; letter-spacing: -0.03em">₹49</span><span style="font-size: 18px; color: #5B626C">/ mahina</span></span>
-        <ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 16px; color: #101317">
-          <li>Saare features, bill ki koi limit nahi</li>
-          <li>Staff login shaamil</li>
-          <li>WhatsApp par support</li>
-        </ul>
-        <a href="#get" style="display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 999px; background: #101317; color: #F4F5F1; font-size: 17px; font-weight: 700; text-decoration: none">7 din free shuru karein</a>
+    <!-- Same plans as backend/src/services/plans.ts, which the app shows. Change them together. -->
+    <div role="group" aria-label="Aap kya chalate hain?" style="position: relative; display: flex; flex-direction: column; gap: 24px">
+      <input class="plans-pick" type="radio" name="business" id="for-food" checked>
+      <input class="plans-pick" type="radio" name="business" id="for-shop">
+      <div class="plans-tabs"><label for="for-food">Khaane ka business</label><label for="for-shop">Dukaan ya distributor</label></div>
+      <div class="plans-food">
+        <p style="margin: 0 0 20px; text-align: center; font-size: 17px; color: #5B626C">Chai ki tapri, café, tiffin aur bakery ke liye.</p>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 16px">
+        <div style="display: flex; flex-direction: column; gap: 22px; padding: 32px; border-radius: 18px; background: #FFFFFF">
+          <div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 20px; font-weight: 700">Basic</span><span style="font-size: 16px; color: #5B626C">Apna counter chalayein</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <span style="display: flex; align-items: baseline; gap: 6px"><span style="font-size: clamp(44px, 8vw, 56px); line-height: 1; font-weight: 600; letter-spacing: -0.03em">₹99</span><span style="font-size: 18px; color: #5B626C">/ mahina</span></span>
+            <span style="font-size: 16px; color: #5B626C">ya ₹999 saal, ₹189 ki bachat</span>
+          </div>
+          <ul class="plans-list">
+            <li>Ek tap mein bill, cash ya apne QR pe UPI</li>
+            <li>Token, live queue aur awaaz mein call-out</li>
+            <li>Bina internet ke billing</li>
+            <li>Cash gin kar din band karein</li>
+            <li>Aaj aur is hafte ki bikri</li>
+            <li>Aap aur ek helper</li>
+          </ul>
+          <a href="#get" style="margin-top: auto; display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 999px; background: #101317; color: #F4F5F1; font-size: 17px; font-weight: 700; text-decoration: none">7 din free shuru karein</a>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 22px; padding: 32px; border-radius: 18px; background: #101317; color: #F4F5F1">
+          <div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 20px; font-weight: 700">Standard</span><span style="font-size: 16px; color: #C4C9D1">Badhein, control ke saath</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <span style="display: flex; align-items: baseline; gap: 6px"><span style="font-size: clamp(44px, 8vw, 56px); line-height: 1; font-weight: 600; letter-spacing: -0.03em">₹249</span><span style="font-size: 18px; color: #C4C9D1">/ mahina</span></span>
+            <span style="font-size: 16px; color: #C4C9D1">ya ₹2,499 saal, ₹489 ki bachat</span>
+          </div>
+          <ul class="plans-list">
+            <li><strong>Basic ka sab kuch</strong></li>
+            <li>Customer apne phone se QR par order kare</li>
+            <li>Kitchen autopilot, ready time ke saath</li>
+            <li>Dekhein kitne QR customer wapas aate hain</li>
+            <li>Mahine ka hisaab, munafe ke saath</li>
+            <li>Unlimited staff login</li>
+          </ul>
+          <a href="#get" style="margin-top: auto; display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 999px; background: #C9F158; color: #101317; font-size: 17px; font-weight: 700; text-decoration: none">7 din free shuru karein</a>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 22px; padding: 32px; border-radius: 18px; background: transparent; border: 1.5px dashed #9BA19A; box-sizing: border-box">
+          <div style="display: flex; flex-direction: column; gap: 4px"><span style="display: flex; align-items: center; justify-content: space-between; gap: 12px"><span style="font-size: 20px; font-weight: 700">Premium</span><span style="padding: 4px 12px; border-radius: 999px; background: #C9F158; color: #101317; font-size: 13px; font-weight: 700">Jald aa raha hai</span></span><span style="font-size: 16px; color: #5B626C">Aapke liye kaam karne wala helper</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <span style="font-size: 26px; line-height: 1.2; font-weight: 600; letter-spacing: -0.02em">Daam launch par batayenge</span>
+          </div>
+          <ul class="plans-list">
+            <li><strong>Standard ka sab kuch</strong></li>
+            <li>AI receptionist jo customer ko jawab de aur order le</li>
+          </ul>
+          <a href="mailto:hello@floqapp.in?subject=floq%20Premium&amp;body=floq%20Premium%20taiyaar%20hone%20par%20mujhe%20batayein." style="margin-top: auto; display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 999px; border: 1.5px solid #101317; color: #101317; font-size: 17px; font-weight: 700; text-decoration: none">Taiyaar hone par batayein</a>
+        </div>
+        </div>
       </div>
-      <div style="display: flex; flex-direction: column; gap: 20px; padding: 36px; border-radius: 18px; background: #101317; color: #F4F5F1">
-        <span style="display: flex; align-items: center; justify-content: space-between; gap: 12px"><span style="font-size: 18px; font-weight: 700">Saal</span><span style="padding: 4px 12px; border-radius: 999px; background: #C9F158; color: #101317; font-size: 13px; font-weight: 700">2 mahine free</span></span>
-        <span style="display: flex; align-items: baseline; gap: 6px"><span style="font-size: clamp(48px, 9vw, 64px); font-weight: 600; letter-spacing: -0.03em">₹499</span><span style="font-size: 18px; color: #C4C9D1">/ saal</span></span>
-        <ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 16px; color: #F4F5F1">
-          <li>Mahine wale plan ka sab kuch</li>
-          <li>Lagbhag ₹42 mahina</li>
-          <li>Ek payment, poora saal</li>
-        </ul>
-        <a href="#get" style="display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 999px; background: #C9F158; color: #101317; font-size: 17px; font-weight: 700; text-decoration: none">7 din free shuru karein</a>
+      <div class="plans-shop">
+        <p style="margin: 0 0 20px; text-align: center; font-size: 17px; color: #5B626C">Kirana, specialty shop aur wholesaler ke liye.</p>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 16px">
+        <div style="display: flex; flex-direction: column; gap: 22px; padding: 32px; border-radius: 18px; background: #FFFFFF">
+          <div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 20px; font-weight: 700">Basic</span><span style="font-size: 16px; color: #5B626C">Apna counter chalayein</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <span style="display: flex; align-items: baseline; gap: 6px"><span style="font-size: clamp(44px, 8vw, 56px); line-height: 1; font-weight: 600; letter-spacing: -0.03em">₹99</span><span style="font-size: 18px; color: #5B626C">/ mahina</span></span>
+            <span style="font-size: 16px; color: #5B626C">ya ₹999 saal, ₹189 ki bachat</span>
+          </div>
+          <ul class="plans-list">
+            <li>Pack ya wazan se bill: cash, UPI ya udhaar</li>
+            <li>WhatsApp ya email par PDF bill</li>
+            <li>Udhaar khata, WhatsApp reminder ke saath</li>
+            <li>Stock, kam stock ki warning aur reorder list</li>
+            <li>Cash gin kar din band karein</li>
+            <li>Aaj aur is hafte ki bikri</li>
+            <li>Aap aur ek helper</li>
+          </ul>
+          <a href="#get" style="margin-top: auto; display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 999px; background: #101317; color: #F4F5F1; font-size: 17px; font-weight: 700; text-decoration: none">7 din free shuru karein</a>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 22px; padding: 32px; border-radius: 18px; background: #101317; color: #F4F5F1">
+          <div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 20px; font-weight: 700">Standard</span><span style="font-size: 16px; color: #C4C9D1">Badhein, control ke saath</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <span style="display: flex; align-items: baseline; gap: 6px"><span style="font-size: clamp(44px, 8vw, 56px); line-height: 1; font-weight: 600; letter-spacing: -0.03em">₹249</span><span style="font-size: 18px; color: #C4C9D1">/ mahina</span></span>
+            <span style="font-size: 16px; color: #C4C9D1">ya ₹2,499 saal, ₹489 ki bachat</span>
+          </div>
+          <ul class="plans-list">
+            <li><strong>Basic ka sab kuch</strong></li>
+            <li>Udhaar customers ke liye account statement</li>
+            <li>Case ke hisaab se wholesale order, udhaar par</li>
+            <li>Mahine ka hisaab, munafe ke saath</li>
+            <li>Unlimited staff login</li>
+            <li>GST invoice, aur CA ke liye har mahine ki file</li>
+          </ul>
+          <a href="#get" style="margin-top: auto; display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 999px; background: #C9F158; color: #101317; font-size: 17px; font-weight: 700; text-decoration: none">7 din free shuru karein</a>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 22px; padding: 32px; border-radius: 18px; background: transparent; border: 1.5px dashed #9BA19A; box-sizing: border-box">
+          <div style="display: flex; flex-direction: column; gap: 4px"><span style="display: flex; align-items: center; justify-content: space-between; gap: 12px"><span style="font-size: 20px; font-weight: 700">Premium</span><span style="padding: 4px 12px; border-radius: 999px; background: #C9F158; color: #101317; font-size: 13px; font-weight: 700">Jald aa raha hai</span></span><span style="font-size: 16px; color: #5B626C">Aapke liye kaam karne wala helper</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <span style="font-size: 26px; line-height: 1.2; font-weight: 600; letter-spacing: -0.02em">Daam launch par batayenge</span>
+          </div>
+          <ul class="plans-list">
+            <li><strong>Standard ka sab kuch</strong></li>
+            <li>AI money helper, cash flow aur planning ke liye</li>
+          </ul>
+          <a href="mailto:hello@floqapp.in?subject=floq%20Premium&amp;body=floq%20Premium%20taiyaar%20hone%20par%20mujhe%20batayein." style="margin-top: auto; display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 999px; border: 1.5px solid #101317; color: #101317; font-size: 17px; font-weight: 700; text-decoration: none">Taiyaar hone par batayein</a>
+        </div>
+        </div>
       </div>
     </div>
   </div>
@@ -313,7 +405,7 @@ summary{list-style-position:outside}
       </details>
       <details style="padding: 22px 24px; border-radius: 18px; background: #FFFFFF">
         <summary style="font-size: 20px; font-weight: 700; cursor: pointer">7 free din ke baad kya hoga?</summary>
-        <p style="margin: 12px 0 0; font-size: 16px; line-height: 24px; color: #5B626C">Mahina ya saal chunein aur app mein UPI se pay karein. Aapke bill aur stock dono surakshit rehte hain.</p>
+        <p style="margin: 12px 0 0; font-size: 16px; line-height: 24px; color: #5B626C">Apne business ka plan chunein, mahina ya saal, aur app mein UPI se pay karein. Aapke bill aur stock dono surakshit rehte hain.</p>
       </details>
       <details style="padding: 22px 24px; border-radius: 18px; background: #FFFFFF">
         <summary style="font-size: 20px; font-weight: 700; cursor: pointer">Kya aap mere liye setup kar denge?</summary>

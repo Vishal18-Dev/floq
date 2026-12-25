@@ -1,3 +1,4 @@
+import { requireStandard } from '../middleware/plan';
 import { Router, Response } from 'express';
 import crypto from 'crypto';
 import { z } from 'zod';
@@ -226,7 +227,7 @@ router.post('/estimates/:id/converted', async (req: AuthenticatedRequest, res: R
 
 // POST /api/bills/statements — link to a customer's month statement
 // (period "YYYY-MM") or every unpaid bill (period "unpaid").
-router.post('/statements', requireRole('OWNER', 'MANAGER'), async (req: AuthenticatedRequest, res: Response, next) => {
+router.post('/statements', requireRole('OWNER', 'MANAGER'), requireStandard('Sending account statements'), async (req: AuthenticatedRequest, res: Response, next) => {
   try {
     const { customerId, period } = req.body || {};
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period) && period !== 'unpaid') {

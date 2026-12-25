@@ -25,6 +25,7 @@ import { BillsScreen, BillSetupScreen, BillLayoutScreen } from './components/bil
 import { GstScreen } from './components/bills/GstScreens';
 
 import * as Updates from 'expo-updates';
+import { useBasicOnly } from './components/subscription/StandardOnly';
 import { api, SubscriptionStatus } from './services/api';
 import { useT } from './i18n';
 import { syncEngine } from './services/sync';
@@ -82,7 +83,14 @@ export default function App() {
   const [isOnline, setIsOnline] = useState(true);
   const [pendingSync, setPendingSync] = useState(0);
   const [itemsOpen, setItemsOpen] = useState(false);
-  const [showSubscribe, setShowSubscribe] = useState(false);
+  const plansOpen = useStoreStore((s) => s.plans);
+  const { openPlans, closePlans } = useStoreStore.getState();
+  const showSubscribe = !!plansOpen;
+  const basicOnly = useBasicOnly();
+  // A locked feature can open the plans from a screen that lies on top of them.
+  useEffect(() => {
+    if (plansOpen) { setBillsView(null); setProfileOpen(false); setPeopleOpen(false); }
+  }, [plansOpen]);
   const [paymentPending, setPaymentPending] = useState(false);
   // Bills screens open over the current tab; an estimate can be turned into a bill on Sell.
   const [billsView, setBillsView] = useState<null | 'bills' | 'setup' | 'layout' | 'gst'>(null);
@@ -102,7 +110,7 @@ export default function App() {
     else if (peopleOpen) setPeopleOpen(false);
     else if (billsView === 'layout') setBillsView(layoutFrom);
     else if (billsView) setBillsView(null);
-    else if (showSubscribe) setShowSubscribe(false);
+    else if (showSubscribe) closePlans();
     else if (activeTab !== 'SELL') setActiveTab('SELL');
     else return false;
     return true;
@@ -158,7 +166,7 @@ export default function App() {
     if (manager) { loadFigures(); return; }
     setBillsView(null);
     setItemsOpen(false);
-    setShowSubscribe(false);
+    closePlans();
     setPeopleOpen(false);
     setActiveTab((t) => (t === 'DAY' || t === 'DUES' ? 'SELL' : t));
   }, [manager, loadFigures]);
@@ -370,7 +378,7 @@ export default function App() {
           // flips to the paywall, and surface a clear message.
           if (e?.status === 402) {
             loadSubscription();
-            if (IS_PLAY_BUILD) e.message = PLAY_402_MESSAGE; // the server's text says "Subscribe"
+            if (IS_PLAY_BUILD && e.code !== 'STANDARD_ONLY') e.message = PLAY_402_MESSAGE; // the server's text says "Subscribe"
           }
           throw e;
         }
@@ -416,7 +424,7 @@ export default function App() {
         settleSale(e);
         if (e?.status === 402) {
           loadSubscription();
-          if (IS_PLAY_BUILD) e.message = PLAY_402_MESSAGE; // the server's text says "Subscribe"
+          if (IS_PLAY_BUILD && e.code !== 'STANDARD_ONLY') e.message = PLAY_402_MESSAGE; // the server's text says "Subscribe"
         }
         throw e;
       }
@@ -433,7 +441,7 @@ export default function App() {
     async (orderId: string, current: OrderStatus) => {
       const map: Record<string, OrderStatus> = { NEW: 'ACCEPTED', ACCEPTED: 'PREPARING', PREPARING: 'READY', READY: 'COMPLETED' };
       // Autopilot has one tap, Ready, even for an order still waiting its turn.
-      const autoReady = !!settings?.kitchenAuto && current === 'ACCEPTED';
+      const autoReady = !!settings?.kitchenAuto && !basicOnly && current === 'ACCEPTED';
       const next = autoReady ? 'READY' : map[current] || 'ACCEPTED';
       try {
         if (autoReady) await api.updateOrderStatus(orderId, 'PREPARING');
@@ -445,7 +453,7 @@ export default function App() {
         alert(e?.message || 'Could not update the order');
       }
     },
-    [upsertOrder, refreshAnalytics, settings?.kitchenAuto]
+    [upsertOrder, refreshAnalytics, settings?.kitchenAuto, basicOnly]
   );
 
   const moreTime = useCallback(
@@ -534,7 +542,7 @@ export default function App() {
           onOpenToday={() => setActiveTab('DAY')}
         />
 
-        {IS_PLAY_BUILD ? null : <SubscriptionBanner subscription={subscription} onPress={() => setShowSubscribe(true)} />}
+        {IS_PLAY_BUILD ? null : <SubscriptionBanner subscription={subscription} onPress={() => openPlans()} />}
 
         <View style={styles.main}>
           {/* The counter stays mounted behind the other tabs, so a half-made bill
@@ -555,7 +563,7 @@ export default function App() {
             </View>
           ) : null}
           {showSubscribe && subscription && !IS_PLAY_BUILD ? (
-            <SubscribeScreen subscription={subscription} pending={paymentPending} onPendingChange={setPaymentPending} onSubmitted={loadSubscription} onClose={() => setShowSubscribe(false)} />
+            <SubscribeScreen subscription={subscription} pick={plansOpen?.pick} pending={paymentPending} onPendingChange={setPaymentPending} onSubmitted={loadSubscription} onClose={() => closePlans()} />
           ) : (
           <>
           {activeTab === 'SELL' && isFood && waitingQr.length > 0 ? (
@@ -584,7 +592,7 @@ export default function App() {
             <LiveQueueScreen
               orders={orders}
               typicalPrepMinutes={settings?.typicalPrepTimeMinutes || 6}
-              kitchenAuto={!!settings?.kitchenAuto}
+              kitchenAuto={!!settings?.kitchenAuto && !basicOnly}
               kitchenSlots={settings?.kitchenSlots || 2}
               onMoreTime={moreTime}
               onKitchenBehind={kitchenBehind}
@@ -614,7 +622,7 @@ export default function App() {
           {activeTab === 'SETTINGS' && (
             <SettingsScreen
               onManageItems={() => setItemsOpen(true)}
-              onManageSubscription={() => setShowSubscribe(true)}
+              onManageSubscription={() => openPlans()}
               onLogout={logout}
               onBack={() => setActiveTab('SELL')}
               onBills={(v) => { setLayoutFrom(null); setBillsView(v); }}
@@ -644,7 +652,7 @@ export default function App() {
         {activeTab !== 'SETTINGS' && !keyboard.open && (
           <BottomNav
             activeTab={activeTab}
-            onChangeTab={(tab) => { setShowSubscribe(false); setBillsView(null); setProfileOpen(false); setPeopleOpen(false); setActiveTab(tab); }}
+            onChangeTab={(tab) => { closePlans(); setBillsView(null); setProfileOpen(false); setPeopleOpen(false); setActiveTab(tab); }}
             mode={mode}
             queueCount={queueCount}
             overdueCount={customers.filter(isOverdue).length}

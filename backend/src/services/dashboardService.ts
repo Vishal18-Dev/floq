@@ -19,6 +19,7 @@ export interface DashboardShop {
   joinedAt: string | null;
   status: 'trial' | 'active' | 'expired' | 'new'; // new = has never opened floq
   plan: string | null;
+  tier: string | null;
   paid: boolean; // inside a period we received money for, not on free days or a beta pass
   endsAt: string | null;
   daysLeft: number;
@@ -38,7 +39,7 @@ export async function getDashboard() {
   const [stores, subs, payments, users, bills] = await Promise.all([
     query('SELECT id, merchant_id, name, city, phone, created_at, is_test FROM stores ORDER BY created_at DESC'),
     query('SELECT * FROM subscriptions'),
-    query('SELECT id, store_id, plan, amount, upi_reference, status, submitted_at, verified_at, period_end FROM subscription_payments ORDER BY submitted_at ASC'),
+    query('SELECT id, store_id, plan, tier, amount, upi_reference, status, submitted_at, verified_at, period_end FROM subscription_payments ORDER BY submitted_at ASC'),
     query('SELECT merchant_id, phone, role, last_active_at FROM users'),
     // ponytail: counts every bill on each load; keep a running total per shop once this gets slow.
     query(
@@ -66,6 +67,7 @@ export async function getDashboard() {
       joinedAt: s.created_at || null,
       status: eff ? eff.status : 'new',
       plan: sub?.plan || null,
+      tier: sub?.tier || null,
       paid: payments.some((p) => p.store_id === s.id && p.status === 'verified' && Date.parse(p.period_end) > Date.now()),
       endsAt: eff?.end || null,
       daysLeft: eff?.end ? Math.max(0, Math.ceil((Date.parse(eff.end) - Date.now()) / DAY)) : 0,
@@ -85,6 +87,7 @@ export async function getDashboard() {
     shopName: shopOf.get(p.store_id)?.name || '',
     phone: shopOf.get(p.store_id)?.phone || null,
     plan: p.plan as string,
+    tier: (p.tier as string) || null,
     amount: Number(p.amount),
     upiReference: (p.upi_reference as string) || null,
     submittedAt: p.submitted_at as string,

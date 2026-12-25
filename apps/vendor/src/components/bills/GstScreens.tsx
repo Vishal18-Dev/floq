@@ -5,6 +5,7 @@ import { GST_RATES, GST_STATES, hsnValid } from '@floq/utils';
 import { palette, fonts } from '../../theme';
 import { api, BillRow, GstInvoice, GstNote, GstReport, GstStatus } from '../../services/api';
 import { INR, num, paisa } from '../../services/retail';
+import { StandardOnly, useBasicOnly } from '../subscription/StandardOnly';
 import { useBack } from '../../hooks/useBack';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useCatalogStore } from '../../store/useCatalogStore';
@@ -55,6 +56,7 @@ const itemReady = (p: Product, composition: boolean) => !!p.hsn && (composition 
 export function GstScreen({ onBack, onProfile }: { onBack: () => void; onProfile: () => void }) {
   const store = useStoreStore((x) => x.store);
   const loadStore = useStoreStore((x) => x.loadStore);
+  const basicOnly = useBasicOnly();
   const products = useCatalogStore((x) => x.products);
   const owner = useAuthStore((x) => x.session?.role) === 'OWNER';
   const [g, setG] = useState<GstStatus | null>(null);
@@ -77,6 +79,15 @@ export function GstScreen({ onBack, onProfile }: { onBack: () => void; onProfile
       <View style={st.screen}>
         <Head title="GST invoices" onBack={onBack} />
         {error ? <View style={st.list}><Text style={st.empty}>{error}</Text><Action label="Try again" onPress={load} /></View> : <ActivityIndicator color={palette.ink} style={{ marginTop: 40 }} />}
+      </View>
+    );
+  }
+
+  if (basicOnly && !g.on) {
+    return (
+      <View style={st.screen}>
+        <Head title="GST invoices" onBack={onBack} />
+        <View style={st.list}><StandardOnly title="Make GST invoices" body="Every sale gets a numbered GST invoice, and your CA gets a ready file each month." /></View>
       </View>
     );
   }

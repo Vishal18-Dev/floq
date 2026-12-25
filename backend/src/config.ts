@@ -84,7 +84,8 @@ export const config = {
     code: process.env.OTP_TEST_CODE || '',
   },
   // Subscription: manual UPI, paywall-gated. Prices in rupees. 7-day free trial
-  // from signup; on expiry new sales are blocked but data stays readable.
+  // from signup; on expiry new sales are blocked but data stays readable. These two
+  // are the early price, for shops from before the plans in services/plans.ts.
   subscription: {
     monthlyPrice: parseInt(process.env.SUB_MONTHLY_PRICE || '49', 10),
     annualPrice: parseInt(process.env.SUB_ANNUAL_PRICE || '499', 10),

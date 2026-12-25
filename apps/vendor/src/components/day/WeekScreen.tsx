@@ -1,3 +1,4 @@
+import { StandardOnly, useBasicOnly } from '../subscription/StandardOnly';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { DailySalesSummary, ItemChange, WeekDay, WeekFinding, WeekSummary } from '@floq/types';
@@ -13,6 +14,7 @@ import { SHORT_DAYS, amountWord, compareWord, countWord, findingText, hourColumn
 
 /** The owner's week: one number, what floq noticed, and what is selling more or less. Tap a day to open it. */
 export function WeekScreen({ food }: { food: boolean }) {
+  const basicOnly = useBasicOnly();
   const [week, setWeek] = useState<WeekSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -126,6 +128,8 @@ export function WeekScreen({ food }: { food: boolean }) {
             )}
           </View>
         ) : null}
+
+        {food && basicOnly ? <StandardOnly title="See who comes back" body="Take orders by QR, and floq counts how many customers return and how many have gone quiet." /> : null}
 
         {week.previous === null && week.current ? (
           <View style={s.card}>

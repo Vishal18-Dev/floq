@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { GST_RATES } from '@floq/utils';
 import { AuthenticatedRequest, requireRole } from '../middleware/auth';
 import { HttpError } from '../middleware/errorHandler';
+import { checkStandard } from '../middleware/plan';
 import { placeholders, query } from '../../db';
 import { signLink } from '../../services/billService';
 import { checkProductGst, gstStatus, invoiceForReturn, issuePending, makeCreditNote, saveGstSetup } from '../../services/gstService';
@@ -31,7 +32,10 @@ const SetupSchema = z.object({
 
 router.put('/', requireRole('OWNER'), async (req: AuthenticatedRequest, res: Response, next) => {
   try {
-    res.json({ gst: await saveGstSetup(req.storeId!, SetupSchema.parse(req.body)) });
+    const setup = SetupSchema.parse(req.body);
+    // Only turning it on needs Standard: a shop that moves to Basic must not stop issuing the invoices its buyers need.
+    if (setup.on && !(await gstStatus(req.storeId!)).on) await checkStandard(req.storeId!, 'Making GST invoices');
+    res.json({ gst: await saveGstSetup(req.storeId!, setup) });
   } catch (err) {
     next(err);
   }
