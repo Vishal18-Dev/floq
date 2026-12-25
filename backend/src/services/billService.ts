@@ -201,9 +201,12 @@ function labeler(lang: Shop['layout']['lang']) {
   return (k: LabelKey) => (lang === 'both' ? `${LABELS.en[k]} / ${LABELS.hi[k]}` : LABELS[lang][k]);
 }
 
+const upiHref = (shop: Shop, due: number, note: string) =>
+  `upi://pay?pa=${encodeURIComponent(shop.upiId!)}&pn=${encodeURIComponent(shop.upiName || shop.name)}&am=${due.toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}`;
+
 async function payBlock(shop: Shop, due: number, note: string, L: (k: LabelKey) => string) {
   if (!shop.upiId || due <= 0) return shop.upiId ? `<p class="muted">UPI: ${esc(shop.upiId)}</p>` : '';
-  const upi = `upi://pay?pa=${encodeURIComponent(shop.upiId)}&pn=${encodeURIComponent(shop.upiName || shop.name)}&am=${due.toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}`;
+  const upi = upiHref(shop, due, note);
   const qr = shop.layout.showQr ? await QRCode.toString(upi, { type: 'svg', margin: 0 }) : '';
   return `<div class="pay">
     ${qr ? `<div class="qr">${qr}</div>` : ''}
@@ -355,11 +358,16 @@ export async function renderStatement(id: string): Promise<string | null> {
     heading = new Date(`${from}T12:00:00+05:30`).toLocaleString('en-IN', { month: 'long', year: 'numeric' });
   }
 
-  const body = `<h2>${L('statement')} · ${esc(heading)}</h2><p class="muted">${esc(cust.name)}${cust.phone ? ` · ${esc(cust.phone)}` : ''}</p>
+  const note = `Dues ${cust.name}`;
+  // Dues reminders link here, so the pay button also sits above a long list of bills.
+  const payNow = period === 'unpaid' && shop.upiId && toPay > 0
+    ? `<p class="noprint"><a class="btn" href="${esc(upiHref(shop, toPay, note))}">${L('pay')} ${inr(toPay)}</a></p>`
+    : '';
+  const body = `<h2>${L('statement')} · ${esc(heading)}</h2><p class="muted">${esc(cust.name)}${cust.phone ? ` · ${esc(cust.phone)}` : ''}</p>${payNow}
 <table><thead><tr><th>${L('date')}</th><th>${L('what')}</th><th class="r">${L('bill')}</th><th class="r">${L('paid')}</th></tr></thead><tbody>
 ${opening ? `<tr><td></td><td>${L('opening')}</td><td class="r">${inr(opening)}</td><td></td></tr>` : ''}
 ${rows.map((r) => `<tr><td>${esc(r.date)}</td><td>${esc(r.what)}</td><td class="r">${r.charge != null ? inr(r.charge) : ''}</td><td class="r">${r.paid != null ? inr(r.paid) : ''}</td></tr>`).join('')}
 <tr class="tot"><td colspan="3">${L('due')}</td><td class="r">${inr(toPay)}</td></tr></tbody></table>
-${await payBlock(shop, toPay, `Dues ${cust.name}`, L)}`;
+${await payBlock(shop, toPay, note, L)}`;
   return page(shop, `${LABELS.en.statement} ${cust.name}`, body, L);
 }

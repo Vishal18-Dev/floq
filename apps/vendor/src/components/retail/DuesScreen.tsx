@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, TextInput } from 'react-native';
 import { CreditCustomer } from '@floq/types';
 import { palette, fonts } from '../../theme';
@@ -8,6 +8,7 @@ import { useCustomersStore } from '../../store/useCustomersStore';
 import { EmptyState, HeroCard } from '../common/ui';
 import { StatementSheet } from '../bills/BillsScreens';
 import { openWhatsApp } from '../bills/SendSheet';
+import { api } from '../../services/api';
 import { useBack } from '../../hooks/useBack';
 import { useStoreStore } from '../../store/useStoreStore';
 
@@ -258,11 +259,30 @@ export function AddCustomerSheet({ onClose, onAdded, edit, shop }: { onClose: ()
   );
 }
 
+/** WhatsApp only makes web addresses tappable, not upi:// links, so the reminder
+ *  carries the customer's "All unpaid" page. It opens on a Pay button with the
+ *  shop's UPI ID and whatever is owed at that moment. */
 function RemindSheet({ customer, storeName, onClose }: { customer: CreditCustomer; storeName: string; onClose: () => void }) {
+  const upiId = useStoreStore((s) => s.settings?.upiId);
+  // undefined while it loads, null if there is no link to add.
+  const [link, setLink] = useState<string | null | undefined>(upiId ? undefined : null);
   const days = customerDays(customer);
-  const message = `Hello ${customer.name}, ${INR(customer.owes)} is due to ${storeName}${days > 0 ? `, since ${days} ${days === 1 ? 'day' : 'days'}` : ''}. You can pay by UPI. Thank you.`;
+  const due = `Hello ${customer.name}, ${INR(customer.owes)} is due to ${storeName}${days > 0 ? `, since ${days} ${days === 1 ? 'day' : 'days'}` : ''}.`;
+  const pay = link ? `\n\nSee your bills and pay by UPI here:\n${link}\n\n` : upiId ? ` You can pay by UPI to ${upiId}. ` : ' ';
+  const message = `${due}${pay}Thank you.`;
   useBack(onClose);
 
+  useEffect(() => {
+    if (!upiId) return;
+    let live = true;
+    const done = (url: string | null) => { if (live) setLink((l) => (l === undefined ? url : l)); };
+    // On a slow network the reminder goes with the UPI ID instead of making the owner wait.
+    const giveUp = setTimeout(() => done(null), 8000);
+    api.statementLink(customer.id, 'unpaid').then((r) => done(api.payPageUrl(r.path)), () => done(null));
+    return () => { live = false; clearTimeout(giveUp); };
+  }, [customer.id, upiId]);
+
+  const loading = link === undefined;
   const send = async () => {
     await openWhatsApp(customer.phone, message);
     onClose();
@@ -276,10 +296,15 @@ function RemindSheet({ customer, storeName, onClose }: { customer: CreditCustome
         <Text style={styles.sheetTitle}>Remind {customer.name}</Text>
         <Text style={styles.sheetSub}>Goes on WhatsApp. You can edit it there before sending.</Text>
         <View style={styles.msgBox}>
-          <Text style={styles.msgText}>{message}</Text>
+          <Text style={styles.msgText}>{loading ? `${due}\n\nAdding the pay link…` : message}</Text>
         </View>
-        <TouchableOpacity style={styles.sendBtn} onPress={send} activeOpacity={0.85}>
-          <Text style={styles.sendText}>Send on WhatsApp</Text>
+        {loading || link ? null : (
+          <Text style={styles.sheetSub}>
+            {upiId ? 'Could not add the pay link, so your UPI ID is in the message instead.' : 'Add your UPI ID in Settings and reminders will carry a link to pay you.'}
+          </Text>
+        )}
+        <TouchableOpacity style={[styles.sendBtn, loading && { opacity: 0.5 }]} onPress={send} disabled={loading} activeOpacity={0.85}>
+          <Text style={styles.sendText}>{loading ? '…' : 'Send on WhatsApp'}</Text>
         </TouchableOpacity>
       </View>
     </View>

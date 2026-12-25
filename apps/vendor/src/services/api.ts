@@ -558,6 +558,11 @@ class NativeApiClient {
     return this.baseUrl.includes('floq.onrender.com') ? `https://order.floqapp.in/${slug}` : this.publicUrl(`/o/${slug}`);
   }
 
+  /** A page a customer pays from. On the live server it opens on our own address, which people trust more with money. */
+  public payPageUrl(path: string): string {
+    return this.baseUrl.includes('floq.onrender.com') ? `https://order.floqapp.in${path}` : this.publicUrl(path);
+  }
+
   public async getBills(): Promise<{ bills: BillRow[]; nextNumber: number }> {
     return this.request('/bills?all=1');
   }
