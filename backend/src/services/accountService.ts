@@ -1,3 +1,4 @@
+import { stopAllForStore } from './autopay';
 import crypto from 'crypto';
 import { transaction } from '../db';
 
@@ -19,6 +20,7 @@ const STORE_TABLES = [
   'day_closures',
   'cash_outs',
   'subscription_payments',
+  'autopay_mandates',
   'subscriptions',
   'store_settings',
   'audit_logs',
@@ -54,6 +56,7 @@ export async function deleteAccount(userId: string): Promise<{ scope: 'MERCHANT'
 export async function deleteMerchant(client: any, merchantId: string): Promise<void> {
   const stores = await client.query('SELECT id, created_at, is_test FROM stores WHERE merchant_id = $1', [merchantId]);
   for (const store of stores.rows) {
+    await stopAllForStore(client, store.id); // or a deleted shop would keep being charged
     if (!store.is_test) await keepTotals(client, store);
     await client.query('DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE store_id = $1)', [store.id]);
     await client.query('DELETE FROM payments WHERE order_id IN (SELECT id FROM orders WHERE store_id = $1)', [store.id]);

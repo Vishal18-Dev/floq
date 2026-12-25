@@ -26,6 +26,7 @@ import publicRouter from './api/routes/public';
 import adminRouter from './api/routes/admin';
 import signupRouter from './api/routes/signup';
 import subscriptionRouter from './api/routes/subscription';
+import { autopay } from './services/autopay';
 import retailRouter from './api/routes/retail';
 import teamRouter from './api/routes/team';
 import invitesRouter from './api/routes/invites';
@@ -54,6 +55,20 @@ export function createServer() {
   const limits = createLimits();
 
   app.use(cors({ origin: config.corsOrigin, credentials: true }));
+  // Razorpay reports automatic renewals here. Its signature covers the exact
+  // bytes sent, so this comes before any JSON parsing.
+  app.post('/api/webhooks/razorpay', express.raw({ type: () => true, limit: '200kb' }), async (req, res, next) => {
+    try {
+      if (!autopay.signatureOk(req.body, req.headers['x-razorpay-signature'])) {
+        res.status(401).json({ error: 'BAD_SIGNATURE' });
+        return;
+      }
+      await autopay.handleEvent(JSON.parse(req.body.toString('utf8')));
+      res.json({ received: true });
+    } catch (err) {
+      next(err); // anything but a 2xx makes Razorpay send it again
+    }
+  });
   // Offline sync carries a whole queue of sales (about 1 KB each); everything
   // else stays small.
   app.use('/api/sync', express.json({ limit: '2mb' }));

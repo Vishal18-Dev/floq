@@ -111,6 +111,8 @@ export interface SubscriptionStatus {
   plans?: PlanOffer[];
   collectionUpiId: string;
   collectionUpiName: string;
+  /** Automatic renewal over UPI AutoPay. Absent from a server older than this app. */
+  autopay?: { available: boolean; on: boolean; plan: string | null; tier: string | null; amount: number | null; problem: 'RETRYING' | 'FAILED' | null };
 }
 
 /** A row of the bills list: a numbered bill (sale) or an estimate. */
@@ -696,6 +698,15 @@ class NativeApiClient {
 
   public async getSubscription(): Promise<SubscriptionStatus> {
     return this.request('/subscription');
+  }
+
+  /** The page where the owner approves automatic renewal. */
+  public async startAutopay(plan: 'monthly' | 'annual', tier?: BuyableTier): Promise<{ link: string }> {
+    return this.request('/subscription/autopay', { method: 'POST', body: JSON.stringify({ plan, tier }) });
+  }
+
+  public async stopAutopay(): Promise<{ success: boolean }> {
+    return this.request('/subscription/autopay', { method: 'DELETE' });
   }
 
   public async submitSubscriptionPayment(

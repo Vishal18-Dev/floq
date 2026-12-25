@@ -669,7 +669,7 @@ function SubscriptionBanner({ subscription, onPress }: { subscription: Subscript
   const { t } = useT();
   if (!subscription) return null;
   const expired = subscription.status === 'expired';
-  const trialEnding = subscription.status === 'trial' && subscription.daysLeft <= 3;
+  const trialEnding = subscription.status === 'trial' && !subscription.autopay?.on && subscription.daysLeft <= 3;
   if (!expired && !trialEnding) return null;
   return (
     <TouchableOpacity
