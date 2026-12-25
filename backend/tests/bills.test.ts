@@ -108,4 +108,25 @@ describe('Bills — numbering, shared pages, payments, estimates, statements', (
     const bad = await request(app).post('/api/bills/statements').set(headers).send({ customerId: 'ncust_4', period: '2026-13' });
     expect(bad.status).toBe(400);
   });
+
+  it('opens a dues reminder link on a UPI pay button for what is owed right now', async () => {
+    const owes = async () => Number((await queryOne('SELECT owes FROM credit_customers WHERE id = $1', ['ncust_4'])).owes);
+    const buttons = (html: string) => html.match(/href="upi:[^"]*"/g) || [];
+    await sale({ paymentMethod: 'CREDIT', creditCustomerId: 'ncust_4', items: [{ packId: 'nprod_vco_0', sellUnit: 'UNIT', quantity: 1 }] });
+    await request(app).patch('/api/stores/settings').set(headers).send({ upiId: 'nila@upi' });
+    const { path } = (await request(app).post('/api/bills/pay-links').set(headers).send({ customerId: 'ncust_4' })).body;
+
+    const first = (await request(app).get(path)).text;
+    expect(buttons(first)).toHaveLength(1);
+    for (const b of buttons(first)) {
+      expect(b).toContain('pa=nila%40upi');
+      expect(b).toContain(`am=${(await owes()).toFixed(2)}`);
+    }
+
+    // Same link after a part payment asks for the rest, and for nothing once cleared.
+    await request(app).post('/api/retail/customers/ncust_4/paid').set(headers).send({ amount: 100, method: 'UPI' });
+    expect(buttons((await request(app).get(path)).text)[0]).toContain(`am=${(await owes()).toFixed(2)}`);
+    await request(app).post('/api/retail/customers/ncust_4/paid').set(headers).send({ method: 'UPI' });
+    expect(buttons((await request(app).get(path)).text)).toHaveLength(0);
+  });
 });

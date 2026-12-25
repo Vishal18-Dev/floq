@@ -608,6 +608,11 @@ class NativeApiClient {
     return this.baseUrl.includes('floq.onrender.com') ? `https://order.floqapp.in/${slug}` : this.publicUrl(`/o/${slug}`);
   }
 
+  /** A page a customer pays from. On the live server it opens on our own address, which people trust more with money. */
+  public payPageUrl(path: string): string {
+    return this.baseUrl.includes('floq.onrender.com') ? `https://order.floqapp.in${path}` : this.publicUrl(path);
+  }
+
   public async getBills(): Promise<{ bills: BillRow[]; nextNumber: number }> {
     return this.request('/bills?all=1');
   }
@@ -647,6 +652,11 @@ class NativeApiClient {
   /** period: 'YYYY-MM' for a month, or 'unpaid' for every unpaid bill. */
   public async statementLink(customerId: string, period: string): Promise<{ path: string }> {
     return this.request('/bills/statements', { method: 'POST', body: JSON.stringify({ customerId, period }) });
+  }
+
+  /** The page a dues reminder links to: what the customer owes now, with a UPI pay button. */
+  public async payLink(customerId: string): Promise<{ path: string }> {
+    return this.request('/bills/pay-links', { method: 'POST', body: JSON.stringify({ customerId }) });
   }
 
   public async getGst(): Promise<{ gst: GstStatus }> {

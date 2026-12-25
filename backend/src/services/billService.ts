@@ -321,7 +321,8 @@ ${linesTable(lines, Number(e.total), L)}<p class="muted">${L('estNote')}</p>`;
   return page(shop, `${LABELS.en.estimate} E-${e.number}`, body, L);
 }
 
-/** Statement id = "<customerId>|<YYYY-MM>" for a month, or "<customerId>|unpaid". */
+/** Statement id = "<customerId>|<YYYY-MM>" for a month, "<customerId>|unpaid" for every
+ *  unpaid bill, or "<customerId>|pay" for the page a dues reminder links to. */
 export async function renderStatement(id: string): Promise<string | null> {
   const [customerId, period] = id.split('|');
   const cust = await queryOne('SELECT * FROM credit_customers WHERE id = $1', [customerId]);
@@ -335,6 +336,14 @@ export async function renderStatement(id: string): Promise<string | null> {
   let opening = 0;
   let heading = '';
   const toPay = Math.max(0, Number(cust.owes));
+
+  // Just the balance and how to pay it. Listing the bills is the account statement, a Standard feature.
+  if (period === 'pay') {
+    const body = `<p class="muted" style="margin-top:18px">${esc(cust.name)}</p>
+<p style="margin:0;font-size:30px;font-weight:800">${toPay > 0 ? `${L('due')} ${inr(toPay)}` : `<span class="chip ok">${L('paid')}</span>`}</p>
+${toPay > 0 ? await payBlock(shop, toPay, `Dues ${cust.name}`, L) : ''}`;
+    return page(shop, LABELS.en.due, body, L);
+  }
 
   if (period === 'unpaid') {
     const open = await query(

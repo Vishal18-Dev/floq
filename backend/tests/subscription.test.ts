@@ -175,6 +175,9 @@ describe('Standard features on Basic', () => {
       auth(app, 'post', '/api/orders', token, storeId).send({ items: [{ productId, quantity: 1 }], paymentMethod: 'CASH', immediatePayment: true, isWholesale });
     expect((await sell(true)).body.error).toBe('STANDARD_ONLY');
     expect((await sell(false)).status).toBe(201); // the counter never locks
+    // Dues reminders are part of Basic, and so is their pay link.
+    const customer = (await auth(app, 'post', '/api/retail/customers', token, storeId).send({ name: 'Meena', kind: 'REGULAR', owes: 50 })).body;
+    expect((await auth(app, 'post', '/api/bills/pay-links', token, storeId).send({ customerId: (customer.customer || customer).id })).status).toBe(200);
 
     await execute('DELETE FROM staff_invites WHERE store_id = $1', [storeId]);
     expect((await buy(token, storeId, 'standard')).hasStandard).toBe(true);

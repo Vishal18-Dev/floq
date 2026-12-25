@@ -225,6 +225,21 @@ router.post('/estimates/:id/converted', async (req: AuthenticatedRequest, res: R
   }
 });
 
+// POST /api/bills/pay-links — link a dues reminder carries: what the customer
+// owes right now, with a UPI pay button. On every plan, like reminders.
+router.post('/pay-links', requireRole('OWNER', 'MANAGER'), async (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    const cust = await queryOne('SELECT id FROM credit_customers WHERE id = $1 AND store_id = $2', [req.body?.customerId, req.storeId]);
+    if (!cust) {
+      res.status(404).json({ error: 'Customer not found' });
+      return;
+    }
+    res.json({ path: `/s/${signLink('s', `${cust.id}|pay`)}` });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // POST /api/bills/statements — link to a customer's month statement
 // (period "YYYY-MM") or every unpaid bill (period "unpaid").
 router.post('/statements', requireRole('OWNER', 'MANAGER'), requireStandard('Sending account statements'), async (req: AuthenticatedRequest, res: Response, next) => {
