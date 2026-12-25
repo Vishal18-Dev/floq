@@ -1,5 +1,7 @@
 import { OrderItem } from '@floq/types';
 
+export * from './gst';
+
 /**
  * Format an amount in Indian Rupees (₹)
  */

@@ -30,6 +30,7 @@ import retailRouter from './api/routes/retail';
 import teamRouter from './api/routes/team';
 import invitesRouter from './api/routes/invites';
 import billsRouter from './api/routes/bills';
+import gstRouter from './api/routes/gst';
 import billPagesRouter from './api/routes/billPages';
 import dashboardRouter from './api/routes/dashboard';
 
@@ -179,7 +180,7 @@ export function createServer() {
   // accept is gated by an OTP on the invited number.
   app.use('/api/invites', limits.invites, invitesRouter);
   // Bill / estimate / statement pages customers open from a shared link.
-  app.use(['/b', '/e', '/s'], limits.publicApi);
+  app.use(['/b', '/e', '/s', '/c', '/g'], limits.publicApi);
   app.use(billPagesRouter);
 
   // Authenticated Merchant API Routes (with Data Isolation Middleware)
@@ -194,6 +195,7 @@ export function createServer() {
   app.use('/api/retail', authMiddleware, retailRouter);
   app.use('/api/team', authMiddleware, teamRouter);
   app.use('/api/bills', authMiddleware, billsRouter);
+  app.use('/api/gst', authMiddleware, gstRouter);
 
   // Central Error Handler
   app.use(errorHandler);

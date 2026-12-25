@@ -37,6 +37,7 @@ function mapSettings(s: any) {
     kitchenAuto: Boolean(s.kitchen_auto),
     kitchenSlots: s.kitchen_slots ?? 2,
     kitchenClearMinutes: s.kitchen_clear_minutes ?? 10,
+    gst: s.gst_scheme ? { scheme: s.gst_scheme, wholesaleExtra: s.gst_scheme === 'REGULAR' && Boolean(s.gst_wholesale_extra) } : undefined,
   };
 }
 

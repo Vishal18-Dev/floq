@@ -17,8 +17,9 @@ router.get('/', requireRole('OWNER', 'MANAGER'), async (req: AuthenticatedReques
   try {
     const all = req.query.all === '1' && (await queryOne('SELECT mode FROM stores WHERE id = $1', [req.storeId]))?.mode === 'RETAIL';
     const orders = await query(
-      `SELECT o.id, o.status, o.customer_name, o.invoice_number, o.total, o.amount_paid, o.pay_method, o.created_at, o.bill_to_name, o.credit_customer_id, c.name AS cust_name
-       FROM orders o LEFT JOIN credit_customers c ON c.id = o.credit_customer_id
+      `SELECT o.id, o.status, o.customer_name, o.invoice_number, o.total, o.amount_paid, o.pay_method, o.created_at, o.bill_to_name, o.credit_customer_id, o.buyer_id, o.gst_pending, c.name AS cust_name, g.id AS gst_id
+       FROM orders o LEFT JOIN credit_customers c ON c.id = COALESCE(o.credit_customer_id, o.buyer_id)
+       LEFT JOIN gst_documents g ON g.order_id = o.id AND g.kind = 'INVOICE'
        WHERE o.store_id = $1 ${all ? '' : 'AND o.invoice_number IS NOT NULL'}
        ORDER BY o.created_at DESC LIMIT 300`,
       [req.storeId]
@@ -34,7 +35,9 @@ router.get('/', requireRole('OWNER', 'MANAGER'), async (req: AuthenticatedReques
         id: o.id,
         number: o.invoice_number || '',
         name: o.bill_to_name || o.cust_name || o.customer_name || undefined,
-        customerId: o.credit_customer_id || undefined,
+        customerId: o.credit_customer_id || o.buyer_id || undefined,
+        gst: o.gst_id ? true : undefined,
+        gstPending: o.gst_pending || undefined,
         total: Number(o.total),
         due: billDue(o),
         payMethod: o.pay_method || undefined,
