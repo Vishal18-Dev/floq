@@ -144,6 +144,8 @@ export interface RetailCharge {
   items: RetailChargeItem[];
   method: 'CASH' | 'UPI' | 'CREDIT';
   creditCustomerId?: string;
+  /** The shop an order is for, also when paid on the spot (GST invoices). */
+  buyerId?: string;
   /** Who a paid shop order is billed to. */
   customerName?: string;
   isWholesale?: boolean;

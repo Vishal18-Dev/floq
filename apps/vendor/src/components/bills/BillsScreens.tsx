@@ -10,10 +10,11 @@ import { useBack } from '../../hooks/useBack';
 import { useStoreStore } from '../../store/useStoreStore';
 import { useCustomersStore } from '../../store/useCustomersStore';
 import { SendSheet, openWhatsApp, s as sheet } from './SendSheet';
+import { ReturnSheet } from './GstScreens';
 
 const dateLabel = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 
-function Head({ title, onBack }: { title: string; onBack: () => void }) {
+export function Head({ title, onBack }: { title: string; onBack: () => void }) {
   return (
     <View style={st.head}>
       <TouchableOpacity onPress={onBack} style={st.back} accessibilityRole="button" accessibilityLabel="Back">
@@ -32,7 +33,7 @@ function billStatus(b: BillRow): { text: string; tone: 'ok' | 'due' | 'muted' } 
 }
 
 /* ---------- 6m Bills and invoices ---------- */
-const billName = (b: BillRow) => (b.kind === 'ESTIMATE' ? b.number : b.number ? `Bill ${b.number}` : 'Counter sale');
+const billName = (b: BillRow) => (b.kind === 'ESTIMATE' ? b.number : b.number ? `${b.gst ? 'Invoice' : 'Bill'} ${b.number}` : 'Counter sale');
 
 export function BillsScreen({ onBack, onMakeBill, onCancelled }: { onBack: () => void; onCancelled: () => void; onMakeBill: (e: { id: string; cart: Record<string, number> }) => void }) {
   const shop = useStoreStore((x) => x.store?.name) || 'floq';
@@ -43,6 +44,7 @@ export function BillsScreen({ onBack, onMakeBill, onCancelled }: { onBack: () =>
   const [open, setOpen] = useState<string | null>(null);
   const [sending, setSending] = useState<BillRow | null>(null);
   const [paying, setPaying] = useState<BillRow | null>(null);
+  const [returning, setReturning] = useState<BillRow | null>(null);
 
   const load = useCallback(() => {
     api.getBills().then((r) => setBills(r.bills)).catch((e) => { setBills((b) => b || []); Alert.alert('Could not load bills', e?.message || 'Try again.'); });
@@ -51,12 +53,12 @@ export function BillsScreen({ onBack, onMakeBill, onCancelled }: { onBack: () =>
 
   const cancel = (b: BillRow) =>
     Alert.alert(
-      `Cancel ${b.number ? `bill ${b.number}` : 'this sale'}?`,
+      `Cancel ${b.number ? `${b.gst ? 'invoice' : 'bill'} ${b.number}` : 'this sale'}?`,
       `The items go back into stock and ${INR(b.total)} comes off ${b.payMethod === 'CREDIT' ? `${b.name || 'the customer'}’s dues` : `today’s sales. Give the ${b.payMethod === 'UPI' ? 'UPI money' : 'cash'} back to the customer yourself`}. This can’t be undone.`,
       [
         { text: 'Keep it', style: 'cancel' },
         {
-          text: 'Cancel bill', style: 'destructive',
+          text: b.gst ? 'Cancel invoice' : 'Cancel bill', style: 'destructive',
           onPress: () => api.cancelBill(b.id).then(() => { load(); onCancelled(); }).catch((e) => Alert.alert('Not cancelled', e?.message || 'Try again.')),
         },
       ]
@@ -113,7 +115,8 @@ export function BillsScreen({ onBack, onMakeBill, onCancelled }: { onBack: () =>
                     {b.number ? <Action label="Open" onPress={() => Linking.openURL(api.publicUrl(b.path)).catch(() => Alert.alert('Could not open the bill', 'Try again.'))} /> : null}
                     {b.status !== 'CANCELLED' ? <Action label="Send" onPress={() => setSending(b)} /> : null}
                     {b.kind === 'BILL' && b.due > 0 ? <Action label="Record payment" strong onPress={() => setPaying(b)} /> : null}
-                    {canCancel(b) ? <Action label="Cancel bill" onPress={() => cancel(b)} /> : null}
+                    {b.gst && b.status !== 'CANCELLED' ? <Action label="Return goods" onPress={() => setReturning(b)} /> : null}
+                    {canCancel(b) ? <Action label={b.gst ? 'Cancel invoice' : 'Cancel bill'} onPress={() => cancel(b)} /> : null}
                     {b.kind === 'ESTIMATE' && b.status !== 'BILLED' && b.cart ? <Action label="Make bill" strong onPress={() => onMakeBill({ id: b.id, cart: b.cart! })} /> : null}
                   </View>
                 ) : null}
@@ -125,7 +128,7 @@ export function BillsScreen({ onBack, onMakeBill, onCancelled }: { onBack: () =>
 
       {sending ? (
         <SendSheet
-          title={sending.kind === 'ESTIMATE' ? 'Send the estimate' : 'Send the bill'}
+          title={sending.kind === 'ESTIMATE' ? 'Send the estimate' : sending.gst ? 'Send the invoice' : 'Send the bill'}
           heading={`${billName(sending)} · ${billStatus(sending).text}`}
           amount={sending.total}
           defaultPhone={phoneOf(sending)}
@@ -134,7 +137,7 @@ export function BillsScreen({ onBack, onMakeBill, onCancelled }: { onBack: () =>
           makeLink={async (c) => {
             if (sending.kind === 'ESTIMATE') return { url: api.publicUrl(sending.path), label: `Estimate ${sending.number}` };
             const r = await api.shareBill(sending.id, c);
-            return { url: api.publicUrl(r.path), label: `Bill ${r.number}` };
+            return { url: api.publicUrl(r.path), label: `${sending.gst ? 'Invoice' : 'Bill'} ${r.number}` };
           }}
           message={(label, url) => `${shop}: ${label} for ${INR(sending.total)}. See or save it here: ${url}`}
           onClose={() => { setSending(null); load(); }}
@@ -142,6 +145,7 @@ export function BillsScreen({ onBack, onMakeBill, onCancelled }: { onBack: () =>
       ) : null}
 
       {paying ? <RecordPaymentSheet bill={paying} phone={phoneOf(paying)} onClose={() => setPaying(null)} onSaved={load} /> : null}
+      {returning ? <ReturnSheet bill={returning} phone={phoneOf(returning)} onClose={() => setReturning(null)} onSaved={() => { load(); onCancelled(); }} /> : null}
     </View>
   );
 }
@@ -153,7 +157,7 @@ function canCancel(b: BillRow): boolean {
   return businessDate(new Date(b.createdAt)) === businessDate();
 }
 
-function Action({ label, onPress, strong }: { label: string; onPress: () => void; strong?: boolean }) {
+export function Action({ label, onPress, strong }: { label: string; onPress: () => void; strong?: boolean }) {
   return (
     <TouchableOpacity style={[st.action, strong && st.actionStrong]} onPress={onPress}>
       <Text style={st.actionText}>{label}</Text>
@@ -182,7 +186,7 @@ function RecordPaymentSheet({ bill, phone, onClose, onSaved }: { bill: BillRow; 
       onSaved();
       if (receipt && phone) {
         const left = r.due > 0 ? ` ${INR(r.due)} is left to pay.` : ' This bill is fully paid.';
-        await openWhatsApp(phone, `${shop}: received ${INR(amt)} for Bill ${bill.number}, thank you.${left} Bill: ${api.publicUrl(bill.path)}`);
+        await openWhatsApp(phone, `${shop}: received ${INR(amt)} for ${billName(bill)}, thank you.${left} Bill: ${api.publicUrl(bill.path)}`);
       }
       onClose();
     } catch (e: any) {
@@ -197,7 +201,7 @@ function RecordPaymentSheet({ bill, phone, onClose, onSaved }: { bill: BillRow; 
       <View style={sheet.sheet}>
         <View style={sheet.grip} />
         <View style={sheet.headCard}>
-          <Text style={sheet.headSub}>{bill.name || 'Customer'} · Bill {bill.number} · left to pay</Text>
+          <Text style={sheet.headSub}>{bill.name || 'Customer'} · {billName(bill)} · left to pay</Text>
           <Text style={sheet.headAmt}>{INR(bill.due)}</Text>
         </View>
         <Text style={sheet.title}>Record payment</Text>
@@ -372,7 +376,7 @@ export function BillLayoutScreen({ onBack }: { onBack: () => void }) {
   );
 }
 
-function Toggle({ title, sub, on, onPress, disabled }: { title: string; sub: string; on: boolean; onPress: () => void; disabled?: boolean }) {
+export function Toggle({ title, sub, on, onPress, disabled }: { title: string; sub: string; on: boolean; onPress: () => void; disabled?: boolean }) {
   return (
     <TouchableOpacity style={[st.toggleRow, disabled && { opacity: 0.6 }]} onPress={onPress} disabled={disabled} accessibilityRole="switch" accessibilityState={{ checked: on, disabled }}>
       <View style={{ flex: 1 }}>
@@ -416,13 +420,14 @@ export function BillSetupScreen({ onBack, onLayout, onBills, onProfile }: { onBa
     openWhatsApp(store?.phone, `Test: ${api.publicUrl(latest.path)}`);
   };
 
+  const gst = !!settings?.gst;
   const layoutSaved = !!settings?.servicePrefs?.bill?.saved;
   const steps = [
     { done: !!store?.address, title: 'Shop name, address and phone', sub: store?.address ? [store.name, store.address, store.city, store.phone].filter(Boolean).join(' · ') : 'Add your address so it prints on bills', onPress: onProfile },
     { done: true, title: 'Logo', sub: store?.imageUrl ? 'Using your shop photo' : `Using your initial "${(store?.name || 'f').trim().charAt(0).toUpperCase()}"` },
     { done: !!settings?.upiId, title: 'UPI ID for the pay QR', sub: settings?.upiId || 'So customers can pay a due bill by scanning', upi: true },
     { done: layoutSaved, title: 'Bill layout and paper size', sub: 'Pick phone / A4 or a 58 / 80 mm roll', onPress: onLayout },
-    { done: next != null, title: 'Bill numbers', sub: next != null ? `Next bill is ${next}. Carry on from your old bill book if you like.` : 'Loading…', numbers: true },
+    { done: gst || next != null, title: 'Bill numbers', sub: gst ? 'Your GST invoice numbers are in Settings, GST invoices.' : next != null ? `Next bill is ${next}. Carry on from your old bill book if you like.` : 'Loading…', numbers: !gst },
   ];
   const doneCount = steps.filter((x) => x.done).length;
 
@@ -466,7 +471,7 @@ export function BillSetupScreen({ onBack, onLayout, onBills, onProfile }: { onBa
   );
 }
 
-const st = StyleSheet.create({
+export const st = StyleSheet.create({
   screen: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: palette.bg, zIndex: 10 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 4 },
   back: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },

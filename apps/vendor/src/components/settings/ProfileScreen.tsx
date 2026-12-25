@@ -3,7 +3,7 @@ import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Alert,
 import { palette, fonts } from '../../theme';
 import { useStoreStore } from '../../store/useStoreStore';
 import { useAuthStore } from '../../store/useAuthStore';
-import { GSTIN_RE } from '../auth/onboardingData';
+import { gstinValid } from '@floq/utils';
 import { weakPin } from '../auth/SetUnlockPinScreen';
 import { PinDots, PinPad } from '../common/ui';
 
@@ -53,7 +53,7 @@ export function ProfileScreen({ onBack }: { onBack: () => void }) {
   const saveShop = async () => {
     if (!shop.name.trim()) return Alert.alert('Enter your shop name', 'It shows on your bills and to customers.');
     if (shop.phone && !/^\d{10,11}$/.test(shop.phone)) return Alert.alert('Check the phone number', 'Enter a 10-digit mobile number, or a landline with its area code.');
-    if (shop.gstin && !GSTIN_RE.test(shop.gstin)) return Alert.alert('Check the GSTIN', 'It has 15 characters, like 29ABCDE1234F1Z5. Leave it blank if unsure.');
+    if (changed.includes('gstin') && shop.gstin && !gstinValid(shop.gstin)) return Alert.alert('Check the GSTIN', 'One of the 15 characters is wrong. Copy it from your GST certificate, or leave it blank if unsure.');
     setBusy('shop');
     try {
       const store = await updateProfile(Object.fromEntries(changed.map((k) => [k, shop[k].trim()])));
@@ -127,7 +127,7 @@ export function ProfileScreen({ onBack }: { onBack: () => void }) {
                   autoCapitalize="characters"
                   autoCorrect={false}
                   editable={owner}
-                  hint="Saved for GST invoices, which are coming later. Not on bills yet."
+                  hint="Used on GST invoices. Turn them on in Settings, GST invoices."
                 />
                 {owner ? (
                   <>

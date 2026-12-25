@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, TextInput } from 'react-native';
 import { CreditCustomer } from '@floq/types';
+import { GST_STATES, gstinValid } from '@floq/utils';
 import { palette, fonts } from '../../theme';
 import { useT } from '../../i18n';
 import { INR, num, customerDays, isOverdue, retailPrefs } from '../../services/retail';
@@ -8,6 +9,7 @@ import { useCustomersStore } from '../../store/useCustomersStore';
 import { EmptyState, HeroCard } from '../common/ui';
 import { StatementSheet } from '../bills/BillsScreens';
 import { openWhatsApp } from '../bills/SendSheet';
+import { StatePicker } from '../bills/GstScreens';
 import { useBack } from '../../hooks/useBack';
 import { useStoreStore } from '../../store/useStoreStore';
 
@@ -196,6 +198,10 @@ export function AddCustomerSheet({ onClose, onAdded, edit, shop }: { onClose: ()
   const [kind, setKind] = useState<'REGULAR' | 'SHOP'>(edit?.kind || (shop ? 'SHOP' : 'REGULAR'));
   const [limit, setLimit] = useState(edit?.creditLimit ? String(edit.creditLimit) : '');
   const [owes, setOwes] = useState('');
+  const gst = useStoreStore((s) => !!s.settings?.gst);
+  const [gstin, setGstin] = useState(edit?.gstin || '');
+  const [address, setAddress] = useState(edit?.address || '');
+  const [stateCode, setStateCode] = useState(edit?.stateCode || '');
   const [busy, setBusy] = useState(false);
   useBack(() => { if (!busy) onClose(); });
 
@@ -206,14 +212,17 @@ export function AddCustomerSheet({ onClose, onAdded, edit, shop }: { onClose: ()
     const cap = limit.trim() ? num(limit) : 0;
     const old = owes.trim() ? num(owes) : 0;
     if (isNaN(cap) || isNaN(old)) return Alert.alert('Check the amount', 'Use numbers only, like 5000.');
+    if (gst && gstin && !gstinValid(gstin)) return Alert.alert('Check the GSTIN', 'One of the 15 characters is wrong. Check it with the customer, or leave it blank.');
+    if (gst && gstin && !address.trim()) return Alert.alert('Add the address', 'A GST invoice to a business needs its address.');
+    const buyer = gst ? { gstin, address: address.trim(), stateCode: gstin ? '' : stateCode } : {};
     setBusy(true);
     try {
       if (edit) {
-        await updateCustomer(edit.id, { name: name.trim(), kind, phone: digits, creditLimit: cap });
+        await updateCustomer(edit.id, { name: name.trim(), kind, phone: digits, creditLimit: cap, ...buyer });
         onClose();
         return;
       }
-      const c = await addCustomer({ name: name.trim(), kind, phone: digits || undefined, creditLimit: limit.trim() ? cap : undefined, owes: old || undefined });
+      const c = await addCustomer({ name: name.trim(), kind, phone: digits || undefined, creditLimit: limit.trim() ? cap : undefined, owes: old || undefined, ...buyer });
       onClose();
       onAdded?.(c);
     } catch (e: any) {
@@ -234,6 +243,7 @@ export function AddCustomerSheet({ onClose, onAdded, edit, shop }: { onClose: ()
       <View style={styles.sheet}>
         <View style={styles.sheetGrip} />
         <Text style={styles.sheetTitle}>{edit ? 'Edit customer' : shop ? 'New shop' : 'New credit customer'}</Text>
+        <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 12 }} keyboardShouldPersistTaps="handled">
         <TextInput style={styles.input} placeholder="Name" value={name} onChangeText={setName} autoFocus={!edit} placeholderTextColor={palette.neutral[600]} />
         <TextInput style={styles.input} placeholder="WhatsApp number (optional)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholderTextColor={palette.neutral[600]} />
         <TextInput style={styles.input} placeholder={edit || !defaultLimit ? 'Credit limit ₹ (blank for no limit)' : `Credit limit ₹ (blank for ${INR(defaultLimit)}, 0 for none)`} value={limit} onChangeText={setLimit} keyboardType="decimal-pad" placeholderTextColor={palette.neutral[600]} accessibilityLabel="Credit limit" />
@@ -247,6 +257,15 @@ export function AddCustomerSheet({ onClose, onAdded, edit, shop }: { onClose: ()
             </TouchableOpacity>
           ))}
         </View>
+        {gst ? (
+          <>
+            <Text style={styles.sheetSub}>For GST invoices</Text>
+            <TextInput style={styles.input} placeholder="GSTIN (if they have one)" value={gstin} onChangeText={(v) => setGstin(v.toUpperCase().replace(/\s/g, '').slice(0, 15))} autoCapitalize="characters" autoCorrect={false} placeholderTextColor={palette.neutral[600]} accessibilityLabel="GSTIN" />
+            <TextInput style={styles.input} placeholder={gstin ? 'Address' : 'Address (needed for ₹50,000 or more)'} value={address} onChangeText={setAddress} maxLength={200} placeholderTextColor={palette.neutral[600]} accessibilityLabel="Address" />
+            {gstinValid(gstin) ? <Text style={styles.sheetSub}>State: {GST_STATES[gstin.slice(0, 2)]}</Text> : gstin ? null : <StatePicker value={stateCode} onChange={setStateCode} />}
+          </>
+        ) : null}
+        </ScrollView>
         <TouchableOpacity style={[styles.sendBtn, (!name.trim() || busy) && { opacity: 0.5 }]} onPress={save} disabled={!name.trim() || busy} activeOpacity={0.85}>
           <Text style={styles.sendText}>{busy ? '…' : edit ? 'Save' : 'Add'}</Text>
         </TouchableOpacity>
@@ -311,7 +330,7 @@ const styles = StyleSheet.create({
   paidBtn: { borderRadius: 14, flexGrow: 1, flexBasis: '45%', minHeight: 48, backgroundColor: palette.successBg, alignItems: 'center', justifyContent: 'center' },
   paidText: { fontFamily: fonts.semibold, fontSize: 16, color: palette.success },
   overlay: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(16,19,23,0.45)', justifyContent: 'flex-end' },
-  sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: palette.bg, padding: 16, gap: 12 },
+  sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: palette.bg, padding: 16, gap: 12, maxHeight: '90%' },
   sheetGrip: { width: 40, height: 4, borderRadius: 2, backgroundColor: palette.surface, alignSelf: 'center' },
   sheetTitle: { fontFamily: fonts.semibold, fontSize: 20, color: palette.ink },
   sheetSub: { fontFamily: fonts.body, fontSize: 14, color: palette.neutral[600] },

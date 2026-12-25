@@ -18,7 +18,7 @@ import type { ServicePrefs, StoreSettings } from '@floq/types';
 
 // Settings — design 5g. Opened from the store name in the header. Every row
 // here changes something real; rows the design sketches that have nothing
-// behind them yet (bill printer, scale, GST invoices, WhatsApp reminders…) are
+// behind them yet (bill printer, scale, WhatsApp reminders…) are
 // left out rather than shown as dead switches.
 
 const LANGS: [SecondaryLanguage, string][] = [['ta', 'தமிழ்'], ['hi', 'हिन्दी'], ['mr', 'मराठी'], ['kn', 'ಕನ್ನಡ'], ['none', 'English only']];
@@ -42,7 +42,7 @@ function subDetail(s: SubscriptionStatus): string {
   return 'Subscribe to keep making sales';
 }
 
-export function SettingsScreen({ onManageItems, onManageSubscription, onLogout, onBack, onBills, onProfile, onPeople }: { onManageItems: () => void; onManageSubscription: () => void; onLogout: () => void; onBack: () => void; onBills: (view: 'bills' | 'setup' | 'layout') => void; onProfile: () => void; onPeople: () => void }) {
+export function SettingsScreen({ onManageItems, onManageSubscription, onLogout, onBack, onBills, onProfile, onPeople, onGst }: { onManageItems: () => void; onManageSubscription: () => void; onLogout: () => void; onBack: () => void; onBills: (view: 'bills' | 'setup' | 'layout') => void; onProfile: () => void; onPeople: () => void; onGst: () => void }) {
   const store = useStoreStore((s) => s.store);
   const settings = useStoreStore((s) => s.settings);
   const subscription = useStoreStore((s) => s.subscription);
@@ -199,6 +199,7 @@ export function SettingsScreen({ onManageItems, onManageSubscription, onLogout, 
             <NavRow first title="Get ready to send bills" sub={settings?.servicePrefs?.bill?.saved ? 'Shop details, UPI, layout and bill numbers' : 'A short checklist, about 2 minutes'} onPress={() => onBills('setup')} />
             <NavRow title="Bill layout" sub="Paper size, logo, UPI QR, language" onPress={() => onBills('layout')} />
             <NavRow title="Bills and estimates" sub="Status, resend, record a payment" onPress={() => onBills('bills')} />
+            <NavRow title="GST invoices" sub={settings?.gst ? 'On. Invoice settings and the file for your CA' : 'For GST-registered shops'} onPress={onGst} />
           </Section>
         ) : null}
 

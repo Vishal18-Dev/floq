@@ -4,6 +4,9 @@ import { Category } from '@floq/types';
 import { palette, fonts } from '../../theme';
 import { api } from '../../services/api';
 import { num } from '../../services/retail';
+import { hsnValid } from '@floq/utils';
+import { useStoreStore } from '../../store/useStoreStore';
+import { RatePicker } from '../bills/GstScreens';
 
 /** Manual new-product form (the OCR camera flow is a post-beta follow-up). */
 export function NewProductScreen({
@@ -35,6 +38,11 @@ export function NewProductScreen({
   const [costKg, setCostKg] = useState('');
   const [stockKg, setStockKg] = useState('');
 
+  // GST-registered shops: without these the product can't go on an invoice.
+  const gst = useStoreStore((s) => s.settings?.gst);
+  const [hsn, setHsn] = useState('');
+  const [gstRate, setGstRate] = useState<number | undefined>();
+
   const ready = name.trim() && (shelfOpen ? newShelf.trim() : catId) && (loose ? perKg : size && price);
 
   const save = async () => {
@@ -49,6 +57,9 @@ export function NewProductScreen({
         return Alert.alert(`Check “${label}”`, rule === 'whole' ? 'Use a whole number, like 24.' : 'Use a number above 0, like 162.50.');
       }
     }
+    const code = hsn.replace(/\s/g, '');
+    if (gst && !hsnValid(code)) return Alert.alert('Check the HSN code', 'It has 4, 6 or 8 digits. It is on the invoice you got from your supplier.');
+    if (gst?.scheme === 'REGULAR' && gstRate == null) return Alert.alert('Pick the GST rate', 'It is on the invoice you got from your supplier.');
     const or = (v: string) => (v.trim() ? num(v) || undefined : undefined);
     setBusy(true);
     try {
@@ -69,6 +80,8 @@ export function NewProductScreen({
         stockGrams: loose ? Math.round((or(stockKg) || 0) * 1000) : undefined,
         dailyGrams: undefined,
         costPerKg: loose ? or(costKg) : undefined,
+        hsn: gst ? code : undefined,
+        gstRate,
         pack: loose
           ? undefined
           : {
@@ -151,6 +164,13 @@ export function NewProductScreen({
             <Field label="In stock now (kg)" value={stockKg} onChange={setStockKg} numeric />
           </>
         )}
+        {gst ? <Field label="HSN code" value={hsn} onChange={setHsn} placeholder="On your supplier's invoice, like 1513" numeric /> : null}
+        {gst?.scheme === 'REGULAR' ? (
+          <View>
+            <Text style={styles.fieldLabel}>GST rate</Text>
+            <RatePicker value={gstRate} onChange={setGstRate} />
+          </View>
+        ) : null}
       </ScrollView>
       <View style={styles.footer}>
         <TouchableOpacity style={[styles.saveBtn, (!ready || busy) && styles.saveBtnOff]} disabled={!ready || busy} onPress={save} activeOpacity={0.85}>
