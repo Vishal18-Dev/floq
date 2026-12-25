@@ -27,6 +27,7 @@ const KEYS = {
   CATEGORIES: '@floq/categories',
   CUSTOMERS: '@floq/customers',
   SETTINGS: '@floq/settings',
+  BASIC_ONLY: '@floq/basic_only',
   STORE: '@floq/store',
   PENDING_SYNC: '@floq/pending_sync',
   CACHED_ORDERS: '@floq/cached_orders',
@@ -73,6 +74,15 @@ export class NativeStorageService {
     });
   }
 
+  /** Is this shop on Basic? Remembered, so Standard features stay locked when the app opens offline. */
+  public static async saveBasicOnly(basic: boolean): Promise<void> {
+    await AsyncStorage.setItem(KEYS.BASIC_ONLY, basic ? '1' : '0');
+  }
+
+  public static async getBasicOnly(): Promise<boolean> {
+    return (await AsyncStorage.getItem(KEYS.BASIC_ONLY)) === '1';
+  }
+
   // Categories Cache
   public static async saveCategories(categories: Category[]): Promise<void> {
     await AsyncStorage.setItem(KEYS.CATEGORIES, JSON.stringify(categories));
@@ -117,7 +127,7 @@ export class NativeStorageService {
   /** Forget the shop on this phone (logged out or removed). Sales that were
    *  never sent stay queued: they belong to that shop and only sync back to it. */
   public static async clearShop(): Promise<void> {
-    await AsyncStorage.multiRemove([KEYS.STORE, KEYS.PRODUCTS, KEYS.CUSTOMERS, KEYS.CATEGORIES, KEYS.SETTINGS, KEYS.CACHED_ORDERS]);
+    await AsyncStorage.multiRemove([KEYS.STORE, KEYS.PRODUCTS, KEYS.CUSTOMERS, KEYS.CATEGORIES, KEYS.SETTINGS, KEYS.BASIC_ONLY, KEYS.CACHED_ORDERS]);
   }
 
   // Pending Sync Queue

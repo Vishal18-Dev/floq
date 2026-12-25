@@ -106,6 +106,16 @@ describe('Shop bills made without internet', () => {
     expect(o.invoice_number).toMatch(/^\d+$/);
   });
 
+  it('a shop order sold before the shop moved to Basic is still saved', async () => {
+    await request(app).get('/api/subscription').set(headers).expect(200); // makes the row
+    await execute("UPDATE stores SET early_price = false WHERE id = $1", [STORE]);
+    await execute("UPDATE subscriptions SET tier = 'basic', status = 'active', trial_ends_at = NULL, current_period_end = $1 WHERE store_id = $2", [new Date(Date.now() + 86400000).toISOString(), STORE]);
+    const live = await request(app).post('/api/orders').set(headers).send({ source: 'STAFF_POS', isWholesale: true, paymentMethod: 'CASH', items: [{ packId: VCO, sellUnit: 'UNIT', quantity: 1 }] });
+    expect(live.body.error).toBe('STANDARD_ONLY');
+    const b = bill({ method: 'CASH', isWholesale: true }, [line(VCO, 12, true)]);
+    expect((await sync([b])).body.syncedOrderIds).toEqual([b.id]);
+  });
+
   it('keeps the price the customer paid when the price changed meanwhile', async () => {
     const b = bill({ method: 'CASH' }, [line(VCO, 2), line('nprod_tur', 500)]);
     await execute('UPDATE product_packs SET price = 999 WHERE id = $1', [VCO]);

@@ -74,6 +74,10 @@ router.post(['/', '/retail'], async (req: AuthenticatedRequest, res: Response, n
           continue;
         }
 
+        // A shop order is not refused for being on Basic: the app locks that
+        // screen offline too, so this one was sold while the shop had Standard,
+        // and the goods and the money have already changed hands.
+
         // Insert new order via order engine preserving offline ticket number and clientOrderId
         // Offline quick-charge lines are queued as productId 'CUSTOM'; replay them
         // as ad-hoc lines from their name/price snapshot.
