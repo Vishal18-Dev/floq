@@ -130,3 +130,78 @@ describe('Plans by business type', () => {
     expect((await submit(token, storeId, { plan: 'monthly', tier: 'standard' })).body.payment.amount).toBe(249);
   });
 });
+
+describe('Standard features on Basic', () => {
+  let app: any;
+  beforeAll(async () => { app = createServer(); await runMigrations(); });
+  beforeEach(async () => { await execute('DELETE FROM staff_invites'); await seedDatabase(true); });
+
+  const buy = async (token: string, storeId: string, tier: string, plan = 'monthly') => {
+    const { body } = await auth(app, 'post', '/api/subscription/submit', token, storeId).send({ plan, tier });
+    await request(app).post('/api/admin/verify-subscription').set('x-admin-key', ADMIN).send({ paymentId: body.payment.id });
+    return (await auth(app, 'get', '/api/subscription', token, storeId)).body;
+  };
+  /** What each locked door answers: month, QR ordering, autopilot, a statement, an invite after the first. */
+  const doors = async (token: string, storeId: string) => {
+    const patch = (body: object) => request(app).patch('/api/stores/settings').set('Authorization', `Bearer ${token}`).set('x-store-id', storeId).send(body);
+    const invite = (phone: string) => auth(app, 'post', '/api/team/invites', token, storeId).send({ phone, role: 'STAFF' });
+    const first = await invite('9333300011');
+    const out = [
+      (await auth(app, 'get', '/api/analytics/month', token, storeId)).status,
+      (await patch({ qrEnabled: true })).status,
+      (await patch({ kitchenAuto: true })).status,
+      (await auth(app, 'post', '/api/bills/statements', token, storeId).send({ customerId: 'nobody', period: 'unpaid' })).status,
+      (await invite('9333300012')).status,
+    ];
+    expect(first.status).toBeLessThan(300); // one helper is part of Basic
+    return out;
+  };
+  const OPEN = [200, 200, 200, 404, 201];
+
+  it('opens everything on the trial, locks on Basic, opens again on Standard', async () => {
+    const { storeId, token } = await newStore(app);
+    expect(await doors(token, storeId)).toEqual(OPEN);
+    await execute('DELETE FROM staff_invites WHERE store_id = $1', [storeId]);
+
+    expect((await buy(token, storeId, 'basic')).hasStandard).toBe(false);
+    expect(await doors(token, storeId)).toEqual([402, 402, 402, 402, 402]);
+    const productId = (await auth(app, 'get', '/api/products', token, storeId)).body.products[0].id;
+    const sell = (isWholesale: boolean) =>
+      auth(app, 'post', '/api/orders', token, storeId).send({ items: [{ productId, quantity: 1 }], paymentMethod: 'CASH', immediatePayment: true, isWholesale });
+    expect((await sell(true)).body.error).toBe('STANDARD_ONLY');
+    expect((await sell(false)).status).toBe(201); // the counter never locks
+
+    await execute('DELETE FROM staff_invites WHERE store_id = $1', [storeId]);
+    expect((await buy(token, storeId, 'standard')).hasStandard).toBe(true);
+    expect(await doors(token, storeId)).toEqual(OPEN);
+  });
+
+  it('closes the QR page on Basic without losing the shop\'s setting', async () => {
+    const { storeId, token } = await newStore(app);
+    await execute("UPDATE stores SET mode = 'FOOD' WHERE id = $1", [storeId]);
+    await execute('UPDATE store_settings SET qr_enabled = true WHERE store_id = $1', [storeId]);
+    const slug = (await auth(app, 'get', '/api/stores/current', token, storeId)).body.store.slug;
+    const state = async () => (await request(app).get(`/api/public/stores/${slug}`)).body.qr.state;
+    expect(await state()).toBe('OPEN');
+    await buy(token, storeId, 'basic');
+    expect(await state()).toBe('OFF');
+    await buy(token, storeId, 'standard');
+    expect(await state()).toBe('OPEN');
+  });
+
+  it('never locks a shop from before the plans', async () => {
+    const { storeId, token } = await newStore(app);
+    await execute('UPDATE stores SET early_price = true WHERE id = $1', [storeId]);
+    expect((await buy(token, storeId, 'early')).hasStandard).toBe(true);
+    expect((await buy(token, storeId, 'basic')).hasStandard).toBe(true);
+    expect(await doors(token, storeId)).toEqual(OPEN);
+  });
+
+  it('keeps the value of the days left when the plan changes', async () => {
+    const { storeId, token } = await newStore(app);
+    expect((await buy(token, storeId, 'basic', 'annual')).daysLeft).toBe(365);
+    // 365 Basic days at 99 are worth 145 Standard days at 249, plus the 30 just paid for.
+    expect((await buy(token, storeId, 'standard')).daysLeft).toBe(176);
+    expect((await buy(token, storeId, 'standard')).daysLeft).toBe(206); // same plan: days simply add up
+  });
+});

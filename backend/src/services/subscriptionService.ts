@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { query, queryOne, execute, transaction } from '../db';
 import { config } from '../config';
-import { Business, PlanOffer, Tier, plansFor, priceOf } from './plans';
+import { Business, PlanOffer, Tier, carryOver, plansFor, priceOf } from './plans';
 
 export type Plan = 'monthly' | 'annual';
 
@@ -13,6 +13,8 @@ export interface SubStatus {
   currentPeriodEnd: string | null;
   daysLeft: number; // until trial/period end, 0 if expired
   canSell: boolean;
+  /** False only for a new shop that pays for Basic: Standard features are locked. */
+  hasStandard: boolean;
   /** Business type, and the plans it can choose from. */
   business: Business;
   plans: PlanOffer[];
@@ -49,6 +51,8 @@ async function storeOf(storeId: string): Promise<{ business: Business; early: bo
   const row = await queryOne('SELECT mode, early_price FROM stores WHERE id=$1', [storeId]);
   return { business: row?.mode === 'RETAIL' ? 'RETAIL' : 'FOOD', early: Boolean(row?.early_price) };
 }
+/** Trials, early shops and free passes have everything. So does an ended trial: it can look, not sell. */
+const standardFor = (sub: any, early: boolean) => early || sub?.tier !== 'basic';
 const defaultTier = (early: boolean): Tier => (early ? 'early' : 'basic');
 
 /** Resolve the stored row to an effective status using the clock. */
@@ -78,6 +82,7 @@ export const subscriptionService = {
       currentPeriodEnd: row.current_period_end || null,
       daysLeft: eff.end ? daysUntil(eff.end) : 0,
       canSell: eff.status !== 'expired',
+      hasStandard: standardFor(row, store.early),
       business: store.business,
       plans: plansFor(store.business, store.early),
       prices: { monthly: priceOf(tier, 'monthly', store.early)!, annual: priceOf(tier, 'annual', store.early)! },
@@ -89,6 +94,12 @@ export const subscriptionService = {
   async canSell(storeId: string): Promise<boolean> {
     const row = await ensureRow(storeId);
     return effective(row).status !== 'expired';
+  },
+
+  /** Read as is: asking must not start a shop's free trial. */
+  async hasStandard(storeId: string): Promise<boolean> {
+    const [sub, store] = await Promise.all([queryOne('SELECT tier FROM subscriptions WHERE store_id=$1', [storeId]), storeOf(storeId)]);
+    return standardFor(sub, store.early);
   },
 
   async submitPayment(storeId: string, plan: Plan, upiReference?: string, wanted?: Tier) {
@@ -129,11 +140,10 @@ export const subscriptionService = {
       );
       if (!claimed.rowCount) return { ok: true as const, alreadyVerified: true, storeId: pay.store_id as string };
       // Locked, so two payments from one shop approved together both count.
-      const sub = (await client.query('SELECT current_period_end FROM subscriptions WHERE store_id=$1 FOR UPDATE', [pay.store_id])).rows[0];
+      const sub = (await client.query('SELECT current_period_end, tier FROM subscriptions WHERE store_id=$1 FOR UPDATE', [pay.store_id])).rows[0];
       const end = sub?.current_period_end ? new Date(sub.current_period_end).getTime() : 0;
-      // ponytail: days left on another tier carry over at the new tier. Fine while
-      // nothing is locked by plan; work out the difference when that changes.
-      const base = Math.max(end, Date.now());
+      // Changing plan keeps the value of the days left, not the number of days.
+      const base = Date.now() + carryOver(Math.max(0, end - Date.now()), sub?.tier, pay.tier);
       const periodEnd = new Date(base + (plan === 'annual' ? 365 * DAY : 30 * DAY)).toISOString();
       await client.query(
         `UPDATE subscriptions SET plan=$1, tier=$2, status='active', current_period_end=$3, updated_at=$4 WHERE store_id=$5`,

@@ -5,7 +5,8 @@ import { config } from '../config';
  * price or wording change needs no app update. The website (apps/web, English
  * and Hinglish) and the terms repeat these by hand: change them together.
  *
- * Nothing is locked by plan yet: every shop that can sell has every feature.
+ * What Basic leaves out is locked by requireStandard and hasStandard; early
+ * shops and shops on their free trial have everything.
  */
 export type Tier = 'basic' | 'standard' | 'early';
 export type Period = 'monthly' | 'annual';
@@ -69,6 +70,16 @@ const FEATURES: Record<Business, Record<'basic' | 'standard' | 'premium', string
 
 /** Early shops pay the price they joined at, for the whole app. */
 const earlyPrices = (): Record<Period, number> => ({ monthly: config.subscription.monthlyPrice, annual: config.subscription.annualPrice });
+
+/** People besides the owner on Basic. */
+export const BASIC_HELPERS = 1;
+
+/** Time left on one plan, as time on another: a Basic day is worth less than a Standard day. */
+export function carryOver(ms: number, from: string | null, to: string | null): number {
+  const a = PRICES[from as keyof typeof PRICES];
+  const b = PRICES[to as keyof typeof PRICES];
+  return a && b ? (ms * a.monthly) / b.monthly : ms;
+}
 
 /** What this shop pays for a plan, or null if it can't buy it. */
 export function priceOf(tier: Tier, period: Period, early: boolean): number | null {

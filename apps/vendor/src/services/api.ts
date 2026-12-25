@@ -104,6 +104,8 @@ export interface SubscriptionStatus {
   prices: { monthly: number; annual: number };
   /** Which plan the shop pays for; null before plans, or on a trial. */
   tier?: string | null;
+  /** False only for a new shop on Basic. Absent from an older server. */
+  hasStandard?: boolean;
   /** Plans for this shop's business type. Absent from a server older than this app. */
   business?: 'FOOD' | 'RETAIL';
   plans?: PlanOffer[];

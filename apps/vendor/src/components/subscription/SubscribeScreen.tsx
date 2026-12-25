@@ -23,12 +23,15 @@ export function SubscriptionInactive() {
 
 export function SubscribeScreen({
   subscription,
+  pick,
   pending,
   onPendingChange,
   onSubmitted,
   onClose,
 }: {
   subscription: SubscriptionStatus;
+  /** The plan to start on, when a locked feature opened this screen. */
+  pick?: PlanOffer['tier'];
   /** A payment was sent from this phone and is waiting to be confirmed. Kept by
    *  the app, so closing and reopening this screen doesn't ask to pay again. */
   pending: boolean;
@@ -41,7 +44,7 @@ export function SubscribeScreen({
   // A server older than this app sends no plans: show its one price.
   const plans: PlanOffer[] = subscription.plans || [{ tier: 'early', name: 'floq', promise: 'Everything in the app', prices: subscription.prices, features: [] }];
   const buyable = plans.filter((p) => p.prices);
-  const [picked, setPicked] = useState<PlanOffer['tier'] | null>(null);
+  const [picked, setPicked] = useState<PlanOffer['tier'] | null>(pick || null);
   const chosen = buyable.find((p) => p.tier === (picked || subscription.tier)) || buyable[0];
   const [ref, setRef] = useState('');
   const [busy, setBusy] = useState(false);
@@ -49,6 +52,10 @@ export function SubscribeScreen({
   const [checked, setChecked] = useState<string | null>(null);
 
   const amount = chosen.prices![plan];
+  // Changing plan mid-way: the server keeps the value of the days left (carryOver).
+  const mine = subscription.status === 'active' ? buyable.find((p) => p.tier === subscription.tier && p.tier !== 'early') : undefined;
+  const kept = mine && mine.tier !== chosen.tier && chosen.tier !== 'early'
+    ? Math.floor((subscription.daysLeft * mine.prices!.monthly) / chosen.prices!.monthly) : null;
   const note = `floq ${chosen.tier === 'early' ? '' : `${chosen.name} `}${plan}`;
 
   const headline =
@@ -182,6 +189,12 @@ export function SubscribeScreen({
         })}
       </View>
 
+      {kept !== null ? (
+        <Text style={styles.kept}>
+          Your {subscription.daysLeft} {subscription.daysLeft === 1 ? 'day' : 'days'} left on {mine!.name} count as {kept} {kept === 1 ? 'day' : 'days'} of {chosen.name}. We add them to your new plan.
+        </Text>
+      ) : null}
+
       {/* Pay via a UPI app on this phone */}
       <TouchableOpacity style={styles.payBtn} onPress={openUpiApp} activeOpacity={0.85} disabled={!subscription.collectionUpiId}>
         <Text style={styles.payBtnText}>PAY {formatINR(amount)} VIA UPI APP</Text>
@@ -249,6 +262,7 @@ const styles = StyleSheet.create({
   featureText: { flex: 1, fontFamily: fonts.body, fontSize: 15, lineHeight: 21, color: palette.ink },
   onDark: { color: palette.bg },
   onDarkMuted: { color: palette.onDarkMuted },
+  kept: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 21, color: palette.ink, paddingHorizontal: 16 },
   payBtn: { margin: 16, backgroundColor: palette.accent, paddingVertical: 18, alignItems: 'center' },
   payBtnText: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 18, letterSpacing: 0.3, color: palette.onAccent },
   payBtnSub: { fontFamily: fonts.body, fontSize: 12, color: palette.onAccent, opacity: 0.85, marginTop: 3 },

@@ -13,6 +13,7 @@ import { voiceService } from '../../services/voice';
 import { paymentAlerts, SeenAlert } from '../../services/paymentAlerts';
 import { canManage } from '../../services/team';
 import { INR, entries, daysLeft, retailPrefs } from '../../services/retail';
+import { StandardOnly, useBasicOnly } from '../subscription/StandardOnly';
 import type { SecondaryLanguage } from '../../i18n/strings';
 import type { ServicePrefs, StoreSettings } from '@floq/types';
 
@@ -50,6 +51,7 @@ export function SettingsScreen({ onManageItems, onManageSubscription, onLogout, 
   const updateSettings = useStoreStore((s) => s.updateSettings);
   const products = useCatalogStore((s) => s.products);
   const retail = store?.mode === 'RETAIL';
+  const basicOnly = useBasicOnly();
   const role = useAuthStore((s) => s.session?.role);
 
   const [upiOpen, setUpiOpen] = useState(false);
@@ -154,10 +156,13 @@ export function SettingsScreen({ onManageItems, onManageSubscription, onLogout, 
         </Section>
 
         {/* Kitchen autopilot (food) */}
-        {!retail ? <KitchenSection save={save} settings={settings} /> : null}
+        {!retail && basicOnly ? (
+          <StandardOnly title="QR ordering and kitchen autopilot" body="Customers order and pay from their own phone, and orders move through the kitchen on their own." />
+        ) : null}
+        {!retail && !basicOnly ? <KitchenSection save={save} settings={settings} /> : null}
 
         {/* QR ordering (food) */}
-        {!retail ? <QrSection save={save} settings={settings} slug={store?.slug} storeName={store?.name} /> : null}
+        {!retail && !basicOnly ? <QrSection save={save} settings={settings} slug={store?.slug} storeName={store?.name} /> : null}
 
         {/* Credit (retail) */}
         {retail ? (

@@ -1,3 +1,4 @@
+import { StandardOnly, useBasicOnly } from '../subscription/StandardOnly';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
 import { palette, fonts } from '../../theme';
@@ -61,6 +62,7 @@ export function PeopleScreen({ onBack }: { onBack: () => void }) {
   }, []);
   useEffect(() => { load(); }, [load]);
 
+  const basicOnly = useBasicOnly();
   /** Run one change; the message shows on whichever view is open. */
   const act = async (key: string, fn: () => Promise<void>) => {
     if (busy) return;
@@ -102,6 +104,8 @@ export function PeopleScreen({ onBack }: { onBack: () => void }) {
     flash(`${m.name || fmtPhone(m.phone)} can no longer open this shop.`);
   };
 
+  // Same rule as the server (BASIC_HELPERS in plans.ts). People already in stay.
+  const full = basicOnly && (members || []).filter((m) => m.role !== 'OWNER').length + invites.filter((i) => i.status !== 'EXPIRED').length >= 1;
   const person = view.at === 'person' || view.at === 'remove' ? (members || []).find((m) => m.id === view.id) : undefined;
   const title = view.at === 'add' ? 'Add person' : view.at === 'remove' ? 'Remove person' : person ? person.name || fmtPhone(person.phone) : 'People';
   const back = () => (view.at === 'list' ? onBack() : view.at === 'remove' ? go({ at: 'person', id: view.id }) : go({ at: 'list' }));
@@ -126,6 +130,8 @@ export function PeopleScreen({ onBack }: { onBack: () => void }) {
             </>
           ) : <ActivityIndicator color={palette.ink} />}
         </View>
+      ) : view.at === 'add' && full ? (
+        <View style={st.body}><StandardOnly title="Add more people" body="Basic is for you and one helper. Standard has no limit on staff logins." /></View>
       ) : view.at === 'add' ? (
         <AddPerson retail={retail} busy={busy === 'invite'} onSend={invite} />
       ) : view.at === 'remove' && person ? (
