@@ -93,7 +93,7 @@ describe('Owner dashboard', () => {
 
   it('approves a payment once, even when tapped twice', async () => {
     const id = await pay('monthly', 'UTR123');
-    expect((await dash()).pending[0]).toMatchObject({ id, amount: 49, upiReference: 'UTR123', plan: 'monthly', sameShop: 1 });
+    expect((await dash()).pending[0]).toMatchObject({ id, amount: 99, tier: 'basic', upiReference: 'UTR123', plan: 'monthly', sameShop: 1 });
 
     expect((await act(id, 'approve')).body.periodEnd).toBeTruthy();
     const end = await periodEnd();
@@ -105,7 +105,7 @@ describe('Owner dashboard', () => {
 
     const after = await dash();
     expect(after.pending).toEqual([]);
-    expect(after.numbers).toMatchObject({ payingShops: 1, collectedThisMonth: 49 });
+    expect(after.numbers).toMatchObject({ payingShops: 1, collectedThisMonth: 99 });
     expect(after.shops.find((s: any) => s.id === STORE)).toMatchObject({ status: 'active', paid: true, daysLeft: 30 });
     expect((await query(`SELECT * FROM audit_logs WHERE action='SUBSCRIPTION_APPROVED'`)).length).toBe(1);
   });
@@ -123,7 +123,7 @@ describe('Owner dashboard', () => {
     const id = await pay();
     expect((await act(id, 'reject')).status).toBe(200);
     expect((await dash()).pending).toEqual([]);
-    expect(await callFor()).toMatchObject({ reason: 'NOT_RECEIVED', paymentId: id, amount: 49 });
+    expect(await callFor()).toMatchObject({ reason: 'NOT_RECEIVED', paymentId: id, amount: 99 });
     expect((await act(id, 'approve')).status).toBe(200);
     expect((await callFor())?.reason).not.toBe('NOT_RECEIVED');
     expect((await act('nope', 'approve')).status).toBe(404);

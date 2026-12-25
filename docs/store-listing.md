@@ -143,11 +143,11 @@ Full launch steps, the 200-character short description and asset specs are in `d
 
 Use the same English and Hindi text as above. PhonePe Appstore allows the in-app UPI subscription, so you can add this line at the end of the full description:
 ```
-7 days free, then ₹49 a month or ₹499 a year. Pay by UPI inside the app.
+7 days free, then plans from ₹99 a month or ₹999 a year. Pay by UPI inside the app.
 ```
 Hindi:
 ```
-7 दिन मुफ़्त, फिर ₹49 महीना या ₹499 साल। ऐप में ही UPI से भुगतान।
+7 दिन मुफ़्त, फिर प्लान ₹99 महीना या ₹999 साल से। ऐप में ही UPI से भुगतान।
 ```
 **PhonePe Appstore submission checklist** (from the developer policy, Nov 2026)
 - Account: verify mobile and email, then identity verification with proof of identity and proof of address. Register as an individual.

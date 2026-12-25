@@ -3,6 +3,7 @@ import { businessDate as istBusinessDate } from '@floq/utils';
 import { Order } from '@floq/types';
 import { orderEngine } from './orderEngine';
 import { realtimeService } from './realtimeService';
+import { subscriptionService } from './subscriptionService';
 import { HttpError } from '../api/middleware/errorHandler';
 
 /**
@@ -28,7 +29,7 @@ export interface KitchenSettings {
 export async function getKitchenSettings(storeId: string): Promise<KitchenSettings> {
   const s = await queryOne('SELECT kitchen_auto, kitchen_slots, kitchen_clear_minutes, typical_prep_time_minutes FROM store_settings WHERE store_id = $1', [storeId]);
   return {
-    auto: Boolean(s?.kitchen_auto),
+    auto: Boolean(s?.kitchen_auto) && (await subscriptionService.hasStandard(storeId)),
     slots: Math.max(1, Number(s?.kitchen_slots) || 2),
     clearMinutes: Math.max(2, Number(s?.kitchen_clear_minutes) || 10),
     typicalPrepMinutes: Number(s?.typical_prep_time_minutes) || 6,

@@ -83,7 +83,7 @@ export async function storeWait(storeId: string, s: QrSettings): Promise<number>
 export async function qrState(store: { id: string; mode?: string }, s: QrSettings): Promise<{ state: QrState; waitMinutes: number }> {
   const wait = await storeWait(store.id, s);
   if (!s.enabled || (store.mode || 'FOOD') !== 'FOOD' || (!s.upiId && !s.payAtCounter)) return { state: 'OFF', waitMinutes: wait };
-  if (!(await subscriptionService.canSell(store.id))) return { state: 'OFF', waitMinutes: wait };
+  if (!(await subscriptionService.canSell(store.id)) || !(await subscriptionService.hasStandard(store.id))) return { state: 'OFF', waitMinutes: wait };
   if (s.paused) return { state: 'PAUSED', waitMinutes: wait };
   const open = await count(
     `SELECT COUNT(*) AS n FROM orders WHERE store_id = $1 AND source = 'CUSTOMER_QR' AND status IN ('NEW','ACCEPTED','PREPARING')`,
