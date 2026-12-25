@@ -209,12 +209,16 @@ const WHY = {
   QUIET: (c) => `Last bill was ${ago(c.days)}`,
 };
 
+// Payments from before the plans have no tier.
+const TIER = { basic: 'Basic, ', standard: 'Standard, ', early: 'Early price, ' };
+const planName = (p) => { const t = (TIER[p.tier] || '') + (p.plan === 'annual' ? 'yearly' : 'monthly'); return t[0].toUpperCase() + t.slice(1); };
+
 function planText(s) {
   if (s.status === 'new') return 'Not opened yet';
   if (s.status === 'trial') return `Free trial, ${days(s.daysLeft)} left`;
   if (s.status === 'expired') return (s.plan ? 'Plan' : 'Free trial') + ' ended ' + date(s.endsAt);
   if (!s.paid) return 'Active, no payment recorded';
-  return `${s.plan === 'annual' ? 'Yearly' : 'Monthly'}, ${days(s.daysLeft)} left`;
+  return `${planName(s)}, ${days(s.daysLeft)} left`;
 }
 
 // Wide screens only. Each heading sorts: first click puts the most useful end on top.
@@ -271,7 +275,7 @@ function draw() {
   $('payh').textContent = 'Payments to approve' + (data.pending.length ? ` (${data.pending.length})` : '');
   $('pay').innerHTML = data.pending.map((p) => `<article class="card">
     <div class="row"><span>${shopLink({ id: p.storeId, name: p.shopName, isTest: shop.get(p.storeId)?.isTest })}</span><span class="amt">${inr(p.amount)}</span></div>
-    <div class="sub">${p.plan === 'annual' ? 'Yearly' : 'Monthly'} plan, ${time(p.submittedAt)}</div>
+    <div class="sub">${planName(p)} plan, ${time(p.submittedAt)}</div>
     <div>${p.upiReference ? 'UPI reference ' + esc(p.upiReference) : 'No UPI reference given'}</div>
     ${p.sameShop > 1 ? `<div class="warn">This shop sent ${p.sameShop} requests. Approve only what you received.</div>` : ''}
     ${buttons(p.id, p.shopName, p.amount)}</article>`).join('') || '<p class="empty">Nothing waiting.</p>';
@@ -390,7 +394,7 @@ function shopPage(s) {
   const sub = s.subscription;
   const plan = !sub ? 'Not opened yet. The free trial starts when they first open floq.'
     : sub.status === 'expired' ? `${sub.plan ? 'Plan' : 'Free trial'} ended ${date(sub.endsAt)}`
-    : `${sub.status === 'trial' ? 'Free trial' : sub.plan === 'annual' ? 'Yearly plan' : sub.plan ? 'Monthly plan' : 'Active without a payment'}, ${days(sub.daysLeft)} left (until ${date(sub.endsAt)})`;
+    : `${sub.status === 'trial' ? 'Free trial' : sub.plan && sub.plan !== 'exempt' ? planName(sub) + ' plan' : 'Active without a payment'}, ${days(sub.daysLeft)} left (until ${date(sub.endsAt)})`;
   return `<a class="back" href="#shops">Back to shops</a>
     <div class="head" style="margin-top:0"><h1>${esc(s.name)}${s.isTest ? ' <span class="tag">Test</span>' : ''}</h1><div class="acts" style="margin:0">${contact(s.name, s.phone)}</div></div>
     <p class="sub" style="margin:0 0 14px">${s.mode === 'RETAIL' ? 'Retail' : 'Food counter'}, joined ${date(s.joinedAt)}</p>
@@ -404,7 +408,7 @@ function shopPage(s) {
           ${field('Phone on bills', 'phone', s.phone, 'type="tel" inputmode="tel" autocomplete="off"')}${field('Address', 'address', s.address, 'maxlength="200"')}
           ${tick(TEST, 'isTest', s.isTest)}
           <div class="acts" style="margin:0"><button class="btn go">Save</button></div></form></div>
-      <div class="card"><h3>Payments</h3>${s.payments.map((p) => `<div class="line row"><span>${p.plan === 'annual' ? 'Yearly' : 'Monthly'}, ${date(p.submittedAt)}<br><span class="sub">${PAID[p.status] || esc(p.status)}</span></span><b>${inr(p.amount)}</b></div>`).join('') || '<p class="empty">No payments yet.</p>'}</div>
+      <div class="card"><h3>Payments</h3>${s.payments.map((p) => `<div class="line row"><span>${planName(p)}, ${date(p.submittedAt)}<br><span class="sub">${PAID[p.status] || esc(p.status)}</span></span><b>${inr(p.amount)}</b></div>`).join('') || '<p class="empty">No payments yet.</p>'}</div>
     </section><section>
       <div class="card"><h3>People</h3>${s.people.map(personRow).join('')}
         <details class="line"><summary>Add a person</summary>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>floq: billing, UPI and tokens for your counter</title>
-<meta name="description" content="Bill in one tap, take UPI on your own QR, and keep every customer moving. For tea stalls, kirana stores and everything in between. 7 days free, then ₹49 a month.">
+<meta name="description" content="Bill in one tap, take UPI on your own QR, and keep every customer moving. For tea stalls, kirana stores and everything in between. 7 days free, then from ₹99 a month.">
 <meta name="theme-color" content="#101317">
 <link rel="canonical" href="https://floqapp.in/">
 <link rel="alternate" hreflang="en" href="https://floqapp.in/">
@@ -13,7 +13,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="floq">
 <meta property="og:title" content="floq: billing, UPI and tokens for your counter">
-<meta property="og:description" content="Bill in one tap, take UPI on your own QR, and keep every customer moving. For tea stalls, kirana stores and everything in between. 7 days free, then ₹49 a month.">
+<meta property="og:description" content="Bill in one tap, take UPI on your own QR, and keep every customer moving. For tea stalls, kirana stores and everything in between. 7 days free, then from ₹99 a month.">
 <meta property="og:url" content="https://floqapp.in/">
 <meta property="og:locale" content="en_IN">
 <link rel="icon" href="favicon.svg?v=2" type="image/svg+xml">
@@ -26,7 +26,18 @@ body{margin:0;background:#F4F5F1;color:#101317;font-family:'Anek Latin',system-u
 a{color:#2B4BEB}a:hover{color:#101317}
 *:focus-visible{outline:3px solid #C9F158;outline-offset:2px}
 summary{list-style-position:outside}
+.plans-pick{position:absolute;width:1px;height:1px;opacity:0;margin:0}
+.plans-tabs{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;padding:4px;border-radius:26px;background:#FFFFFF;margin:0 auto}
+.plans-tabs label{display:flex;align-items:center;justify-content:center;min-height:48px;padding:0 24px;border-radius:999px;font-size:17px;font-weight:700;cursor:pointer}
+#for-food:checked~.plans-tabs label[for=for-food],#for-shop:checked~.plans-tabs label[for=for-shop]{background:#101317;color:#F4F5F1}
+#for-food:focus-visible~.plans-tabs label[for=for-food],#for-shop:focus-visible~.plans-tabs label[for=for-shop]{outline:3px solid #2B4BEB;outline-offset:2px}
+#for-food:checked~.plans-shop,#for-shop:checked~.plans-food{display:none}
+.plans-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:12px;font-size:16px;line-height:22px}
+.plans-list li{position:relative;padding-left:26px}
+.plans-list li::before{content:"\2713";position:absolute;left:0;font-weight:700}
 @media (max-width: 760px){
+  .plans-tabs{flex-wrap:nowrap;align-self:stretch;margin:0}
+  .plans-tabs label{flex:1 1 auto;padding:0 10px;font-size:16px;text-align:center}
   .nav-pill{display:none !important}
   .hero-visual{min-height:560px !important}
 }
@@ -78,7 +89,7 @@ summary{list-style-position:outside}
         </div>
       </div>
       <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; font-size: 16px; color: #C4C9D1">
-        <span>7 days free, then ₹49 a month</span>
+        <span>7 days free, then from ₹99 a month</span>
         <span aria-hidden="true" style="width: 4px; height: 4px; border-radius: 999px; background: #5B626C"></span>
         <a href="#setup" style="color: #F4F5F1; font-weight: 600">WhatsApp us for free setup</a>
       </div>
@@ -156,7 +167,7 @@ summary{list-style-position:outside}
     <div style="display: flex; flex-direction: column; gap: 6px; padding: 36px 24px; text-align: center"><span style="font-size: clamp(40px, 7vw, 56px); font-weight: 600; letter-spacing: -0.03em">1 tap</span><span style="font-size: 16px; color: #5B626C">from items to a bill</span></div>
     <div style="display: flex; flex-direction: column; gap: 6px; padding: 36px 24px; text-align: center"><span style="font-size: clamp(40px, 7vw, 56px); font-weight: 600; letter-spacing: -0.03em">0</span><span style="font-size: 16px; color: #5B626C">internet needed to sell</span></div>
     <div style="display: flex; flex-direction: column; gap: 6px; padding: 36px 24px; text-align: center"><span style="font-size: clamp(40px, 7vw, 56px); font-weight: 600; letter-spacing: -0.03em">5</span><span style="font-size: 16px; color: #5B626C">languages in the app</span></div>
-    <div style="display: flex; flex-direction: column; gap: 6px; padding: 36px 24px; text-align: center"><span style="font-size: clamp(40px, 7vw, 56px); font-weight: 600; letter-spacing: -0.03em">₹49</span><span style="font-size: 16px; color: #5B626C">a month, after 7 free days</span></div>
+    <div style="display: flex; flex-direction: column; gap: 6px; padding: 36px 24px; text-align: center"><span style="font-size: clamp(40px, 7vw, 56px); font-weight: 600; letter-spacing: -0.03em">₹99</span><span style="font-size: 16px; color: #5B626C">a month, after 7 free days</span></div>
   </div>
 </section>
 
@@ -256,32 +267,113 @@ summary{list-style-position:outside}
 </section>
 
 <section id="pricing" style="background: #ECEEE8; padding: 112px 24px">
-  <div style="max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 48px">
+  <div style="max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 40px">
     <div style="display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center">
       <span style="padding: 6px 14px; border-radius: 999px; background: #101317; color: #C9F158; font-size: 13px; font-weight: 700; letter-spacing: 0.06em">PRICING</span>
-      <h2 style="margin: 0; font-size: clamp(34px, 6.5vw, 52px); line-height: 1.05; font-weight: 600; letter-spacing: -0.025em">Less than a cup of chai <span style="font-family: 'Instrument Serif', Georgia, serif; font-style: italic; font-weight: 400">a day</span></h2>
+      <h2 style="margin: 0; font-size: clamp(34px, 6.5vw, 52px); line-height: 1.05; font-weight: 600; letter-spacing: -0.025em">Less than a cup of chai<span style="font-family: 'Instrument Serif', Georgia, serif; font-style: italic; font-weight: 400; white-space: nowrap"> a day</span></h2>
       <p style="margin: 0; font-size: 19px; line-height: 28px; color: #5B626C">Every plan starts with 7 days free. Pay by UPI. Cancel any time.</p>
     </div>
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; max-width: 840px; width: 100%; margin: 0 auto">
-      <div style="display: flex; flex-direction: column; gap: 20px; padding: 36px; border-radius: 18px; background: #FFFFFF">
-        <span style="font-size: 18px; font-weight: 700">Monthly</span>
-        <span style="display: flex; align-items: baseline; gap: 6px"><span style="font-size: clamp(48px, 9vw, 64px); font-weight: 600; letter-spacing: -0.03em">₹49</span><span style="font-size: 18px; color: #5B626C">/ month</span></span>
-        <ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 16px; color: #101317">
-          <li>Every feature, no limits on bills</li>
-          <li>Staff logins included</li>
-          <li>Support on WhatsApp</li>
-        </ul>
-        <a href="#get" style="display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 999px; background: #101317; color: #F4F5F1; font-size: 17px; font-weight: 700; text-decoration: none">Start 7 days free</a>
+    <!-- Same plans as backend/src/services/plans.ts, which the app shows. Change them together. -->
+    <div role="group" aria-label="What do you run?" style="position: relative; display: flex; flex-direction: column; gap: 24px">
+      <input class="plans-pick" type="radio" name="business" id="for-food" checked>
+      <input class="plans-pick" type="radio" name="business" id="for-shop">
+      <div class="plans-tabs"><label for="for-food">Food business</label><label for="for-shop">Shop or distributor</label></div>
+      <div class="plans-food">
+        <p style="margin: 0 0 20px; text-align: center; font-size: 17px; color: #5B626C">For tea stalls, cafés, tiffin services and bakeries.</p>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 16px">
+        <div style="display: flex; flex-direction: column; gap: 22px; padding: 32px; border-radius: 18px; background: #FFFFFF">
+          <div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 20px; font-weight: 700">Basic</span><span style="font-size: 16px; color: #5B626C">Run your counter</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <span style="display: flex; align-items: baseline; gap: 6px"><span style="font-size: clamp(44px, 8vw, 56px); line-height: 1; font-weight: 600; letter-spacing: -0.03em">₹99</span><span style="font-size: 18px; color: #5B626C">/ month</span></span>
+            <span style="font-size: 16px; color: #5B626C">or ₹999 a year, save ₹189</span>
+          </div>
+          <ul class="plans-list">
+            <li>One-tap billing, cash or UPI on your own QR</li>
+            <li>Tokens, a live queue and voice call-outs</li>
+            <li>Billing without internet</li>
+            <li>Close the day with a cash count</li>
+            <li>Sales for today and this week</li>
+            <li>You and one helper</li>
+          </ul>
+          <a href="#get" style="margin-top: auto; display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 999px; background: #101317; color: #F4F5F1; font-size: 17px; font-weight: 700; text-decoration: none">Start 7 days free</a>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 22px; padding: 32px; border-radius: 18px; background: #101317; color: #F4F5F1">
+          <div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 20px; font-weight: 700">Standard</span><span style="font-size: 16px; color: #C4C9D1">Grow without losing control</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <span style="display: flex; align-items: baseline; gap: 6px"><span style="font-size: clamp(44px, 8vw, 56px); line-height: 1; font-weight: 600; letter-spacing: -0.03em">₹249</span><span style="font-size: 18px; color: #C4C9D1">/ month</span></span>
+            <span style="font-size: 16px; color: #C4C9D1">or ₹2,499 a year, save ₹489</span>
+          </div>
+          <ul class="plans-list">
+            <li><strong>Everything in Basic</strong></li>
+            <li>QR ordering from the customer's phone</li>
+            <li>Kitchen autopilot with ready times</li>
+            <li>See how many QR customers come back</li>
+            <li>Month view with profit</li>
+            <li>Unlimited staff logins</li>
+          </ul>
+          <a href="#get" style="margin-top: auto; display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 999px; background: #C9F158; color: #101317; font-size: 17px; font-weight: 700; text-decoration: none">Start 7 days free</a>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 22px; padding: 32px; border-radius: 18px; background: transparent; border: 1.5px dashed #9BA19A; box-sizing: border-box">
+          <div style="display: flex; flex-direction: column; gap: 4px"><span style="display: flex; align-items: center; justify-content: space-between; gap: 12px"><span style="font-size: 20px; font-weight: 700">Premium</span><span style="padding: 4px 12px; border-radius: 999px; background: #C9F158; color: #101317; font-size: 13px; font-weight: 700">Coming soon</span></span><span style="font-size: 16px; color: #5B626C">A helper that works for you</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <span style="font-size: 26px; line-height: 1.2; font-weight: 600; letter-spacing: -0.02em">Price announced at launch</span>
+          </div>
+          <ul class="plans-list">
+            <li><strong>Everything in Standard</strong></li>
+            <li>AI receptionist that answers customers and takes orders</li>
+          </ul>
+          <a href="mailto:hello@floqapp.in?subject=floq%20Premium&amp;body=Please%20tell%20me%20when%20floq%20Premium%20is%20ready." style="margin-top: auto; display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 999px; border: 1.5px solid #101317; color: #101317; font-size: 17px; font-weight: 700; text-decoration: none">Tell me when it is ready</a>
+        </div>
+        </div>
       </div>
-      <div style="display: flex; flex-direction: column; gap: 20px; padding: 36px; border-radius: 18px; background: #101317; color: #F4F5F1">
-        <span style="display: flex; align-items: center; justify-content: space-between; gap: 12px"><span style="font-size: 18px; font-weight: 700">Yearly</span><span style="padding: 4px 12px; border-radius: 999px; background: #C9F158; color: #101317; font-size: 13px; font-weight: 700">2 months free</span></span>
-        <span style="display: flex; align-items: baseline; gap: 6px"><span style="font-size: clamp(48px, 9vw, 64px); font-weight: 600; letter-spacing: -0.03em">₹499</span><span style="font-size: 18px; color: #C4C9D1">/ year</span></span>
-        <ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 16px; color: #F4F5F1">
-          <li>Everything in Monthly</li>
-          <li>About ₹42 a month</li>
-          <li>One payment, a whole year</li>
-        </ul>
-        <a href="#get" style="display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 999px; background: #C9F158; color: #101317; font-size: 17px; font-weight: 700; text-decoration: none">Start 7 days free</a>
+      <div class="plans-shop">
+        <p style="margin: 0 0 20px; text-align: center; font-size: 17px; color: #5B626C">For kirana stores, specialty shops and wholesalers.</p>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 16px">
+        <div style="display: flex; flex-direction: column; gap: 22px; padding: 32px; border-radius: 18px; background: #FFFFFF">
+          <div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 20px; font-weight: 700">Basic</span><span style="font-size: 16px; color: #5B626C">Run your counter</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <span style="display: flex; align-items: baseline; gap: 6px"><span style="font-size: clamp(44px, 8vw, 56px); line-height: 1; font-weight: 600; letter-spacing: -0.03em">₹99</span><span style="font-size: 18px; color: #5B626C">/ month</span></span>
+            <span style="font-size: 16px; color: #5B626C">or ₹999 a year, save ₹189</span>
+          </div>
+          <ul class="plans-list">
+            <li>Bills by pack or weight: cash, UPI or credit</li>
+            <li>PDF bills on WhatsApp or email</li>
+            <li>Dues book with WhatsApp reminders</li>
+            <li>Stock, low-stock warnings and reorder lists</li>
+            <li>Close the day with a cash count</li>
+            <li>Sales for today and this week</li>
+            <li>You and one helper</li>
+          </ul>
+          <a href="#get" style="margin-top: auto; display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 999px; background: #101317; color: #F4F5F1; font-size: 17px; font-weight: 700; text-decoration: none">Start 7 days free</a>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 22px; padding: 32px; border-radius: 18px; background: #101317; color: #F4F5F1">
+          <div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 20px; font-weight: 700">Standard</span><span style="font-size: 16px; color: #C4C9D1">Grow without losing control</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <span style="display: flex; align-items: baseline; gap: 6px"><span style="font-size: clamp(44px, 8vw, 56px); line-height: 1; font-weight: 600; letter-spacing: -0.03em">₹249</span><span style="font-size: 18px; color: #C4C9D1">/ month</span></span>
+            <span style="font-size: 16px; color: #C4C9D1">or ₹2,499 a year, save ₹489</span>
+          </div>
+          <ul class="plans-list">
+            <li><strong>Everything in Basic</strong></li>
+            <li>Account statements for credit customers</li>
+            <li>Wholesale orders by the case, on credit</li>
+            <li>Month view with profit</li>
+            <li>Unlimited staff logins</li>
+            <li>GST invoices <em style="color: #C4C9D1">(coming soon)</em></li>
+          </ul>
+          <a href="#get" style="margin-top: auto; display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 999px; background: #C9F158; color: #101317; font-size: 17px; font-weight: 700; text-decoration: none">Start 7 days free</a>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 22px; padding: 32px; border-radius: 18px; background: transparent; border: 1.5px dashed #9BA19A; box-sizing: border-box">
+          <div style="display: flex; flex-direction: column; gap: 4px"><span style="display: flex; align-items: center; justify-content: space-between; gap: 12px"><span style="font-size: 20px; font-weight: 700">Premium</span><span style="padding: 4px 12px; border-radius: 999px; background: #C9F158; color: #101317; font-size: 13px; font-weight: 700">Coming soon</span></span><span style="font-size: 16px; color: #5B626C">A helper that works for you</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <span style="font-size: 26px; line-height: 1.2; font-weight: 600; letter-spacing: -0.02em">Price announced at launch</span>
+          </div>
+          <ul class="plans-list">
+            <li><strong>Everything in Standard</strong></li>
+            <li>AI money helper for cash flow and planning</li>
+          </ul>
+          <a href="mailto:hello@floqapp.in?subject=floq%20Premium&amp;body=Please%20tell%20me%20when%20floq%20Premium%20is%20ready." style="margin-top: auto; display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 999px; border: 1.5px solid #101317; color: #101317; font-size: 17px; font-weight: 700; text-decoration: none">Tell me when it is ready</a>
+        </div>
+        </div>
       </div>
     </div>
   </div>
@@ -313,7 +405,7 @@ summary{list-style-position:outside}
       </details>
       <details style="padding: 22px 24px; border-radius: 18px; background: #FFFFFF">
         <summary style="font-size: 20px; font-weight: 700; cursor: pointer">What happens after the 7 free days?</summary>
-        <p style="margin: 12px 0 0; font-size: 16px; line-height: 24px; color: #5B626C">Pick monthly or yearly and pay by UPI inside the app. Your bills and stock stay safe either way.</p>
+        <p style="margin: 12px 0 0; font-size: 16px; line-height: 24px; color: #5B626C">Pick a plan for your kind of business, monthly or yearly, and pay by UPI inside the app. Your bills and stock stay safe either way.</p>
       </details>
       <details style="padding: 22px 24px; border-radius: 18px; background: #FFFFFF">
         <summary style="font-size: 20px; font-weight: 700; cursor: pointer">Can you set it up for me?</summary>

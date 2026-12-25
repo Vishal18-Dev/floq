@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import { AuthenticatedRequest, requireRole } from '../middleware/auth';
 import { subscriptionService, Plan } from '../../services/subscriptionService';
+import type { Tier } from '../../services/plans';
 
 const router = Router();
 
@@ -22,8 +23,17 @@ router.post('/submit', requireRole('OWNER', 'MANAGER'), async (req: Authenticate
       res.status(400).json({ error: 'INVALID_PLAN', message: 'plan must be "monthly" or "annual"' });
       return;
     }
+    const tier = req.body?.tier as Tier | undefined; // absent from an app older than the plans
+    if (tier !== undefined && !['basic', 'standard', 'early'].includes(tier)) {
+      res.status(400).json({ error: 'INVALID_TIER', message: 'Pick Basic or Standard.' });
+      return;
+    }
     const upiReference = typeof req.body?.upiReference === 'string' ? req.body.upiReference.trim() : undefined;
-    const payment = await subscriptionService.submitPayment(req.storeId!, plan, upiReference);
+    const payment = await subscriptionService.submitPayment(req.storeId!, plan, upiReference, tier);
+    if (!payment) {
+      res.status(400).json({ error: 'INVALID_TIER', message: 'This plan is not open to your shop. Pick Basic or Standard.' });
+      return;
+    }
     res.status(201).json({ payment, message: 'Payment submitted. Activation after verification.' });
   } catch (err) {
     next(err);
