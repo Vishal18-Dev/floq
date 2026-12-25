@@ -95,7 +95,7 @@ export const subscriptionService = {
   },
 
   /** Admin: verify a pending payment, activate the sub, extend the period.
-   *  Renewals stack onto an unexpired period rather than resetting it. */
+   *  Renewals stack onto an unexpired period or trial rather than resetting it. */
   async verifyPayment(paymentId: string) {
     const pay = await queryOne('SELECT * FROM subscription_payments WHERE id=$1', [paymentId]);
     if (!pay) return { ok: false as const, error: 'PAYMENT_NOT_FOUND' };
@@ -110,8 +110,10 @@ export const subscriptionService = {
       );
       if (!claimed.rowCount) return { ok: true as const, alreadyVerified: true, storeId: pay.store_id as string };
       // Locked, so two payments from one shop approved together both count.
-      const sub = (await client.query('SELECT current_period_end FROM subscriptions WHERE store_id=$1 FOR UPDATE', [pay.store_id])).rows[0];
-      const end = sub?.current_period_end ? new Date(sub.current_period_end).getTime() : 0;
+      const sub = (await client.query('SELECT status, trial_ends_at, current_period_end FROM subscriptions WHERE store_id=$1 FOR UPDATE', [pay.store_id])).rows[0];
+      // Paid during the free trial: the plan starts when the trial ends, so no free day is lost.
+      const until = sub?.status === 'trial' ? sub.trial_ends_at : sub?.current_period_end;
+      const end = until ? new Date(until).getTime() : 0;
       const base = Math.max(end, Date.now());
       const periodEnd = new Date(base + (plan === 'annual' ? 365 * DAY : 30 * DAY)).toISOString();
       await client.query(

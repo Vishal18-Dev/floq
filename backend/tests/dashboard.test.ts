@@ -106,8 +106,19 @@ describe('Owner dashboard', () => {
     const after = await dash();
     expect(after.pending).toEqual([]);
     expect(after.numbers).toMatchObject({ payingShops: 1, collectedThisMonth: 49 });
-    expect(after.shops.find((s: any) => s.id === STORE)).toMatchObject({ status: 'active', paid: true, daysLeft: 30 });
+    expect(after.shops.find((s: any) => s.id === STORE)).toMatchObject({ status: 'active', paid: true, daysLeft: 37 }); // 7 trial days + 30
     expect((await query(`SELECT * FROM audit_logs WHERE action='SUBSCRIPTION_APPROVED'`)).length).toBe(1);
+  });
+
+  it('keeps the unused trial days when a shop pays early', async () => {
+    await setTrial(5);
+    await act(await pay(), 'approve');
+    expect((await dash()).shops.find((s: any) => s.id === STORE)).toMatchObject({ status: 'active', daysLeft: 35 });
+
+    // Nothing left of the trial: the plan runs from the day it is approved.
+    await setTrial(-2);
+    await act(await pay(), 'approve');
+    expect((await dash()).shops.find((s: any) => s.id === STORE)).toMatchObject({ status: 'active', daysLeft: 30 });
   });
 
   it('a second payment from the same shop adds to the first', async () => {
