@@ -266,7 +266,7 @@ class NativeApiClient {
         throw error;
       }
 
-      return res.json();
+      return await res.json();
     } catch (e: any) {
       // fetch throws a bare TypeError ("Network request failed") offline and an
       // AbortError on timeout; give the merchant words they can act on.
@@ -274,7 +274,8 @@ class NativeApiClient {
       // may not have been saved, so callers can fall back to the offline queue.
       const netErr = (msg: string) => Object.assign(new Error(msg), { network: true });
       if (e?.name === 'AbortError') throw netErr('The connection is too slow right now. Check your internet and try again.');
-      if (e instanceof TypeError) throw netErr('No internet connection. Check your network and try again.');
+      // Not JSON: a wifi login page or a cut-off answer stood in for the server.
+      if (e instanceof TypeError || e instanceof SyntaxError) throw netErr('No internet connection. Check your network and try again.');
       throw e;
     } finally {
       clearTimeout(timeoutId);
@@ -691,8 +692,10 @@ class NativeApiClient {
     });
   }
 
-  public async syncOfflineRecords(payload: SyncPayload): Promise<SyncResult> {
-    return this.request('/sync', {
+  /** Shop bills go to their own path: a server too old to know them answers 404
+   *  and they stay on the phone, instead of being saved without stock or dues. */
+  public async syncOfflineRecords(payload: SyncPayload, shopBills = false): Promise<SyncResult> {
+    return this.request(shopBills ? '/sync/retail' : '/sync', {
       method: 'POST',
       body: JSON.stringify(payload),
     });

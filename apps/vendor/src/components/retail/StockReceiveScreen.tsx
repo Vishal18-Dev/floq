@@ -3,6 +3,7 @@ import { View, Text, ScrollView, TextInput, TouchableOpacity, StyleSheet, Alert 
 import { Product } from '@floq/types';
 import { palette, fonts } from '../../theme';
 import { api } from '../../services/api';
+import { salesReachedServer } from '../../services/sync';
 import { entries, fmtG, num } from '../../services/retail';
 import { useCatalogStore } from '../../store/useCatalogStore';
 
@@ -30,6 +31,7 @@ export function StockReceiveScreen({ products, count = false, onBack, onDone }: 
       const lines = kept.map(({ e, n }) =>
         e.loose ? { productId: e.product.id, qty: Math.round(n * 1000) } : { packId: e.key, qty: n }
       );
+      if (count) await salesReachedServer();
       if (count) await api.countStock(lines);
       else await api.receiveStock(lines);
       if (!count) applyReceipt(kept.map(({ e, n }) => ({ key: e.key, qty: e.loose ? Math.round(n * 1000) : n, loose: e.loose })));

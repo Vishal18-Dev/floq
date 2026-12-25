@@ -32,3 +32,20 @@
 
 ### Technical Concurrency Guarantee
 Even if two devices (Device A and Device B) belonging to the same store create orders offline simultaneously, both assign distinct UUIDs. Upon reconnecting, the server ingests both records safely without sequence gaps or database primary key collisions.
+
+---
+
+## 3. Shop (retail) bills
+
+Cash, UPI, credit and wholesale bills all work without internet. The phone builds the bill (`apps/vendor/src/services/offlineBills.ts`), queues it, and sends it to `POST /api/sync/retail`, which runs it through the same `createOrder()` as an online bill: stock, dues, ledger, bill number.
+
+- **Never billed twice.** A bill keeps one id from the first tap. If the first try did reach the server, the synced copy is recognised and skipped.
+- **Price is what the customer paid.** Lines carry the price charged, so a later price change does not rewrite the sale.
+- **Bill numbers come from the server only**, in the order bills arrive. An offline bill has no number and can't be sent to the customer until it is synced.
+- **Dated at the sale**, up to 7 days back. Older bills are dated when they arrive.
+- **Shown while waiting:** stock, dues and today's total on that phone = last server copy + bills in its queue. Other phones see the bills after sync.
+- **Refused bills stay on the phone:** `MANAGER_REQUIRED` (credit or wholesale, but a staff login is on the phone) and `SUBSCRIPTION_REQUIRED` (sold after the plan ended).
+- **Deleted meanwhile:** a deleted product stays on the bill by name; a removed credit account is opened again.
+- `/api/sync/retail` is a separate path on purpose: a server too old to know shop bills answers 404 and the bills wait, instead of being saved without stock or dues.
+- **Needs internet:** taking a dues payment, adding a credit customer, fixing the stock count, adding stock, sending or cancelling a bill. Payments and counts first send any waiting bills.
+- New fields on `RetailCharge` travel with a queued bill by themselves; `backend/src/api/routes/sync.ts` still has to read them.

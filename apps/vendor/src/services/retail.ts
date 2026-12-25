@@ -148,6 +148,8 @@ export interface RetailCharge {
   customerName?: string;
   isWholesale?: boolean;
   cashTendered?: number;
+  /** The estimate this bill was made from. */
+  estimateId?: string;
 }
 
 /** Turn a cart into order-line inputs the API/order engine understands. */
