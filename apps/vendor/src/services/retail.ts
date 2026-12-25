@@ -5,7 +5,7 @@
  * and Day screens. No React, no stores — just numbers in, numbers out.
  */
 import { Product, ProductPack, CreditCustomer, SellUnit } from '@floq/types';
-import { formatINR } from '@floq/utils';
+import { formatINR, gstBreakup } from '@floq/utils';
 import { useStoreStore } from '../store/useStoreStore';
 
 /** Money as it is billed: ₹1,234, with paise only when there are some (₹199.50). */
@@ -96,6 +96,18 @@ export function cartLines(products: Product[], cart: Cart, wholesale = false): C
 }
 
 export const cartTotal = (lines: CartLine[]): number => paisa(lines.reduce((s, l) => s + l.amount, 0));
+/** GST a shop order adds on top of its lines, with the round-off, for a shop that
+ *  quotes prices plus GST. Undefined when GST is off or already in the price. */
+export function gstOnTop(lines: CartLine[], buyer?: CreditCustomer | null): number | undefined {
+  const { settings, store } = useStoreStore.getState();
+  if (!settings?.gst?.wholesaleExtra) return undefined;
+  const { total } = gstBreakup(lines.map((l) => ({ amount: l.amount, rate: l.entry.product.gstRate || 0 })), {
+    extra: true,
+    interState: !!buyer?.stateCode && buyer.stateCode !== store?.gstin?.slice(0, 2),
+  });
+  return paisa(total - cartTotal(lines));
+}
+
 export const cartCount = (cart: Cart): number => Object.keys(cart).filter((k) => cart[k] > 0).length;
 
 /** Cash tender suggestions: exact, then round up to ₹100 / ₹500 / a note. */
@@ -144,6 +156,8 @@ export interface RetailCharge {
   items: RetailChargeItem[];
   method: 'CASH' | 'UPI' | 'CREDIT';
   creditCustomerId?: string;
+  /** The shop an order is for, also when paid on the spot (GST invoices). */
+  buyerId?: string;
   /** Who a paid shop order is billed to. */
   customerName?: string;
   isWholesale?: boolean;

@@ -76,6 +76,7 @@ router.post('/', async (req: AuthenticatedRequest, res: Response, next) => {
       status: input.status,
       isWholesale: input.isWholesale,
       creditCustomerId: input.creditCustomerId,
+      buyerId: input.buyerId,
       cashTendered: input.cashTendered,
       actorId: req.userId,
     });

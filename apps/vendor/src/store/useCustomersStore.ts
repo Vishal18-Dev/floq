@@ -16,9 +16,9 @@ interface CustomersState {
   applyCharge: (customerId: string, amount: number, queued?: boolean) => void;
   /** Money received, all of what they owe or part of it. */
   markPaid: (customerId: string, method: 'CASH' | 'UPI', amount: number) => Promise<void>;
-  updateCustomer: (customerId: string, data: { name?: string; kind?: 'SHOP' | 'REGULAR'; phone?: string; creditLimit?: number }) => Promise<void>;
+  updateCustomer: (customerId: string, data: { name?: string; kind?: 'SHOP' | 'REGULAR'; phone?: string; creditLimit?: number; gstin?: string; address?: string; stateCode?: string }) => Promise<void>;
   removeCustomer: (customerId: string) => Promise<void>;
-  addCustomer: (data: { name: string; kind: 'SHOP' | 'REGULAR'; phone?: string; creditLimit?: number; owes?: number }) => Promise<CreditCustomer>;
+  addCustomer: (data: { name: string; kind: 'SHOP' | 'REGULAR'; phone?: string; creditLimit?: number; owes?: number; gstin?: string; address?: string; stateCode?: string }) => Promise<CreditCustomer>;
 }
 
 export const useCustomersStore = create<CustomersState>((set) => {

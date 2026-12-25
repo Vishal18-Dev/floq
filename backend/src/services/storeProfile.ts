@@ -1,6 +1,8 @@
 import crypto from 'crypto';
 import { UpdateStoreProfileInput } from '@floq/validation';
+import { gstinValid } from '@floq/utils';
 import { queryOne, transaction } from '../db';
+import { HttpError } from '../api/middleware/errorHandler';
 
 /** The shop details printed on a bill, as they were when it was issued. */
 export interface ShopSnapshot {
@@ -41,6 +43,18 @@ export async function updateStoreProfile(storeId: string, input: UpdateStoreProf
     const before = Object.fromEntries(COLUMNS.map(([key, col]) => [key, store[col] || null])) as unknown as ShopSnapshot;
     const changed = COLUMNS.filter(([key]) => input[key] !== undefined && (input[key] || null) !== before[key]);
     if (!changed.length) return;
+
+    // Both have to be on every GST invoice, so they can change but not go while it is on.
+    if ((input.gstin !== undefined && !gstinValid(input.gstin)) || (input.address !== undefined && !input.address)) {
+      const s = (await client.query('SELECT gst_scheme FROM store_settings WHERE store_id = $1', [storeId])).rows[0];
+      if (s?.gst_scheme) {
+        throw new HttpError(400, 'GST_IS_ON', !input.gstin && input.gstin !== undefined
+          ? 'GST invoices are on and need your GSTIN. Turn them off first, in Settings.'
+          : input.gstin && !gstinValid(input.gstin)
+          ? 'This GSTIN has a mistake in it. Check it against your GST certificate.'
+          : 'GST invoices are on and need your shop address.');
+      }
+    }
 
     const snapshot = JSON.stringify(before);
     await client.query(

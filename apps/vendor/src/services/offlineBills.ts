@@ -13,8 +13,8 @@ export type QueuedBill = Order & {
   /** Only on this phone so far: no bill number, no link to send yet. */
   queued: true;
   estimateId?: string;
-  /** Who the account is, in case it is removed on another phone meanwhile. */
-  creditCustomer?: { name: string; kind: string; phone?: string };
+  /** Who it is for, in case the account is removed on another phone meanwhile. */
+  account?: Pick<CreditCustomer, 'name' | 'kind' | 'phone' | 'gstin' | 'address' | 'stateCode'>;
 };
 
 export const isQueued = (o: Order): boolean => !!(o as QueuedBill).queued;
@@ -28,7 +28,9 @@ export function makeQueuedBill(p: {
   ticketNumber: string;
   charge: RetailCharge;
   lines: CartLine[];
-  customer?: CreditCustomer;
+  account?: CreditCustomer;
+  /** GST charged on top of the lines. Undefined when prices are what the customer pays. */
+  taxAdded?: number;
   now: string;
 }): QueuedBill {
   const { items: _items, method, ...extra } = p.charge;
@@ -47,7 +49,9 @@ export function makeQueuedBill(p: {
     quantity: l.qty,
     subtotal: l.amount,
   }));
-  const total = paisa(items.reduce((s, i) => s + i.subtotal, 0));
+  const subtotal = paisa(items.reduce((s, i) => s + i.subtotal, 0));
+  const total = paisa(subtotal + (p.taxAdded || 0));
+  const a = p.account;
   return {
     // Everything on the charge goes along, so a field added there later is not lost offline.
     ...extra,
@@ -60,9 +64,10 @@ export function makeQueuedBill(p: {
     status: 'COMPLETED',
     paymentStatus: method === 'CREDIT' ? 'PENDING' : 'SUCCESS',
     payMethod: method,
-    creditCustomer: method === 'CREDIT' && p.customer ? { name: p.customer.name, kind: p.customer.kind, phone: p.customer.phone } : undefined,
-    subtotal: total,
+    account: a && { name: a.name, kind: a.kind, phone: a.phone, gstin: a.gstin, address: a.address, stateCode: a.stateCode },
+    subtotal,
     discount: 0,
+    taxAdded: p.taxAdded,
     total,
     items,
     createdAt: p.now,

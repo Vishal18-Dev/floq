@@ -47,5 +47,6 @@ Cash, UPI, credit and wholesale bills all work without internet. The phone build
 - **Refused bills stay on the phone:** `MANAGER_REQUIRED` (credit or wholesale, but a staff login is on the phone) and `SUBSCRIPTION_REQUIRED` (sold after the plan ended).
 - **Deleted meanwhile:** a deleted product stays on the bill by name; a removed credit account is opened again.
 - `/api/sync/retail` is a separate path on purpose: a server too old to know shop bills answers 404 and the bills wait, instead of being saved without stock or dues.
+- **GST invoices:** a bill made offline gets its invoice and number when it syncs. For a shop that adds GST on top of shop orders, the phone adds it (`gstOnTop` in `retail.ts`) and sends it as `taxAdded`. The total the customer paid always stands: if rates or GST settings changed before the sync, the invoice is worked back out of that total.
 - **Needs internet:** taking a dues payment, adding a credit customer, fixing the stock count, adding stock, sending or cancelling a bill. Payments and counts first send any waiting bills.
 - New fields on `RetailCharge` travel with a queued bill by themselves; `backend/src/api/routes/sync.ts` still has to read them.

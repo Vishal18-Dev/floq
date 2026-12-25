@@ -14,6 +14,7 @@ import { realtimeService } from './realtimeService';
 import { auditLogger } from './auditLogger';
 import { HttpError } from '../api/middleware/errorHandler';
 import { nextBillNumber } from './billService';
+import { cancelInvoice, gstOnSale, issueInvoice } from './gstService';
 import { pickQrUpiAmount } from './qrAmount';
 
 export interface CreateOrderParams {
@@ -47,9 +48,13 @@ export interface CreateOrderParams {
   // cash handed over (for change). Wholesale lines price at wholesale_price.
   isWholesale?: boolean;
   creditCustomerId?: string | null;
-  // Offline sync only: who the account was, in case it was removed meanwhile.
-  creditCustomer?: { name: string; kind?: string; phone?: string };
+  // Offline sync only: who it was for, in case the account was removed meanwhile.
+  account?: { name: string; kind?: string; phone?: string; gstin?: string; address?: string; stateCode?: string };
+  // Offline sync only: GST the phone charged on top of the lines. Undefined = GST was in the price.
+  soldTaxAdded?: number;
   cashTendered?: number;
+  // The customer a shop order is for, also when paid on the spot (GST invoices).
+  buyerId?: string | null;
   // Offline sync: when the sale really happened (phone clock), so it lands on
   // the right business day instead of the day it reached the server.
   createdAt?: string;
@@ -92,21 +97,22 @@ export class OrderEngine {
       throw new Error(`Store not found with id: ${params.storeId}`);
     }
 
+    // Billed offline, and the empty account was removed on another phone before
+    // the bill got here. The goods are gone: open the account again.
+    const accountId = params.creditCustomerId || params.buyerId;
+    if (accountId && params.account) {
+      const a = params.account;
+      await query(
+        `INSERT INTO credit_customers (id, store_id, name, kind, phone, credit_limit, owes, created_at, gstin, address, state_code)
+         VALUES ($1, $2, $3, $4, $5, 0, 0, $6, $7, $8, $9) ON CONFLICT (id) DO NOTHING`,
+        [accountId, params.storeId, a.name, a.kind === 'SHOP' ? 'SHOP' : 'REGULAR', a.phone || null, now, a.gstin || null, a.address || null, a.stateCode || null]
+      );
+    }
     // Credit has to land on an account, or the money is never asked for.
     if (params.paymentMethod === 'CREDIT') {
-      let account = params.creditCustomerId
+      const account = params.creditCustomerId
         ? await queryOne('SELECT id FROM credit_customers WHERE id = $1 AND store_id = $2', [params.creditCustomerId, params.storeId])
         : null;
-      // Billed offline, and the empty account was removed on another phone
-      // before the bill got here. The goods are gone: open the account again.
-      if (!account && params.creditCustomerId && params.creditCustomer) {
-        await query(
-          `INSERT INTO credit_customers (id, store_id, name, kind, phone, credit_limit, owes, created_at)
-           VALUES ($1, $2, $3, $4, $5, 0, 0, $6) ON CONFLICT (id) DO NOTHING`,
-          [params.creditCustomerId, params.storeId, params.creditCustomer.name, params.creditCustomer.kind === 'SHOP' ? 'SHOP' : 'REGULAR', params.creditCustomer.phone || null, now]
-        );
-        account = await queryOne('SELECT id FROM credit_customers WHERE id = $1 AND store_id = $2', [params.creditCustomerId, params.storeId]);
-      }
       if (!account) throw new HttpError(400, 'CUSTOMER_NOT_FOUND', 'Pick the customer again. This account is not in your Dues list.');
     }
 
@@ -232,12 +238,42 @@ export class OrderEngine {
     const discount = params.discount || 0;
     // Paise add up with float dust (3 × 199.10); money is kept to the paisa.
     subtotal = Math.round(subtotal * 100) / 100;
-    const total = Math.max(0, Math.round((subtotal - discount) * 100) / 100);
+    const isRetail = (store.mode || 'FOOD') === 'RETAIL';
+    const buyerId = params.buyerId || params.creditCustomerId || null;
+
+    // GST-registered shops: every sale is a GST invoice, and shop orders may add
+    // GST on top. createdAt is only set for a sale already made offline.
+    const offline = !!params.createdAt;
+    const gstFor = async (extra: boolean) =>
+      isRetail && subtotal > discount
+        ? gstOnSale(store, computedItems, { discount, wholesale: extra, buyerId, buyerName: params.customerName, offline })
+        : null;
+    // Offline, the phone already decided whether GST went on top.
+    let gst = await gstFor(offline ? params.soldTaxAdded !== undefined : wholesale);
+    const paidTax = offline ? params.soldTaxAdded || 0 : 0;
+    if (offline && Math.abs((gst?.taxAdded || 0) - paidTax) > 0.004) {
+      // GST setup changed between the sale and the sync, so today's sum differs
+      // from what the customer paid. Their total stands: put the GST they paid
+      // into the lines and work it back out of that.
+      let before = 0;
+      let given = 0;
+      const goods = subtotal;
+      for (const item of computedItems) {
+        before += item.itemSubtotal;
+        const upto = Math.round((paidTax * 100 * before) / goods) / 100;
+        item.itemSubtotal = Math.round((item.itemSubtotal + upto - given) * 100) / 100;
+        given = upto;
+        item.unitPrice = Math.round((item.itemSubtotal / (item.sellUnit === 'GRAM' ? item.quantity / 1000 : item.quantity)) * 100) / 100;
+      }
+      subtotal = Math.round((goods + paidTax) * 100) / 100;
+      gst = await gstFor(false);
+    }
+    const taxAdded = gst?.taxAdded || 0;
+    const total = Math.max(0, Math.round((subtotal - discount + taxAdded) * 100) / 100);
 
     // 4. Determine initial order status & payment status.
     // RETAIL stores have no kitchen queue: a counter sale is COMPLETED at charge
     // time. FOOD stores enter the queue as ACCEPTED and advance through prep.
-    const isRetail = (store.mode || 'FOOD') === 'RETAIL';
     let initialStatus: OrderStatus = params.status || 'NEW';
     let paymentStatus: PaymentStatus = 'PENDING';
 
@@ -267,8 +303,13 @@ export class OrderEngine {
 
       // 5b. Shop orders and credit sales get the next bill number up front, so
       // money owed always has a bill to point at. Counter sales get one only
-      // when a bill is shared (billService.ensureBillNumber).
-      const invoiceNumber: string | null = params.isWholesale || params.paymentMethod === 'CREDIT' ? await nextBillNumber(client, params.storeId) : null;
+      // when a bill is shared (billService.ensureBillNumber). With GST on, every
+      // sale gets its invoice here, numbered per financial year.
+      const invoiceNumber: string | null = gst
+        ? gst.lines
+          ? await issueInvoice(client, orderId, params.storeId, now, params.paymentMethod === 'CREDIT', gst)
+          : null
+        : params.isWholesale || params.paymentMethod === 'CREDIT' ? await nextBillNumber(client, params.storeId) : null;
 
       // 5c. QR orders: the exact UPI amount (total + a few paise, unique among
       // this store's open QR orders) and when an unpaid order lapses.
@@ -284,13 +325,15 @@ export class OrderEngine {
           status, payment_status, ticket_number, subtotal, discount, total,
           notes, created_at, accepted_at, preparing_at, ready_at, completed_at, actor_id,
           pay_method, is_wholesale, credit_customer_id, invoice_number, cash_tendered,
-          customer_name, qr_pay_mode, qr_expected_amount, expires_at
+          customer_name, qr_pay_mode, qr_expected_amount, expires_at,
+          buyer_id, tax_added, gst_pending
         ) VALUES (
           $1, $2, $3, $4, $5, $6,
           $7, $8, $9, $10, $11, $12,
           $13, $14, $15, $16, $17, $18, $19,
           $20, $21, $22, $23, $24,
-          $25, $26, $27, $28
+          $25, $26, $27, $28,
+          $29, $30, $31
         )`,
         [
           orderId,
@@ -321,6 +364,9 @@ export class OrderEngine {
           params.qrPayMode || null,
           qrExpectedAmount,
           expiresAt,
+          buyerId,
+          taxAdded,
+          !!gst && !gst.lines,
         ]
       );
 
@@ -405,6 +451,7 @@ export class OrderEngine {
 
       // 10. Log Audit Trail
       await auditLogger.log({
+        client,
         actorId: params.actorId || 'CUSTOMER',
         actorRole: params.source === 'STAFF_POS' ? 'STAFF' : undefined,
         storeId: params.storeId,
@@ -436,6 +483,7 @@ export class OrderEngine {
         ticketNumber,
         subtotal,
         discount,
+        taxAdded: taxAdded || undefined,
         total,
         notes: params.notes || undefined,
         createdAt: now,
@@ -497,15 +545,18 @@ export class OrderEngine {
       if (o.status === 'CANCELLED') return; // a second tap
 
       const credit = o.pay_method === 'CREDIT';
+      const invoiced = (await client.query('SELECT id FROM gst_documents WHERE order_id = $1 LIMIT 1', [orderId])).rows.length > 0;
+      const instead = invoiced ? ' Use “Return goods” to make a credit note instead.' : '';
       if (credit && Number(o.amount_paid || 0) > 0) {
-        throw new HttpError(409, 'BILL_HAS_PAYMENT', 'Money was already received against this bill, so it can’t be cancelled.');
+        throw new HttpError(409, 'BILL_HAS_PAYMENT', 'Money was already received against this bill, so it can’t be cancelled.' + instead);
       }
       // An earlier day's cash is already counted.
       if (!credit && o.business_date !== istBusinessDate()) {
-        throw new HttpError(409, 'DAY_IS_OVER', 'Only today’s paid sales can be cancelled. That day’s cash is already counted.');
+        throw new HttpError(409, 'DAY_IS_OVER', 'Only today’s paid sales can be cancelled. That day’s cash is already counted.' + instead);
       }
 
       const now = new Date().toISOString();
+      await cancelInvoice(client, orderId, now);
       await client.query("UPDATE orders SET status = 'CANCELLED', cancelled_at = $1, cancellation_reason = $2 WHERE id = $3", [now, 'Cancelled by the shop', orderId]);
 
       const items = (await client.query('SELECT * FROM order_items WHERE order_id = $1', [orderId])).rows as any[];
@@ -706,6 +757,7 @@ export class OrderEngine {
       ticketNumber: row.ticket_number,
       subtotal: Number(row.subtotal),
       discount: Number(row.discount || 0),
+      taxAdded: Number(row.tax_added || 0) || undefined,
       total: Number(row.total),
       notes: row.notes || undefined,
       createdAt: new Date(row.created_at).toISOString(),

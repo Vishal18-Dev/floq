@@ -22,6 +22,7 @@ import { LockScreen } from './components/auth/LockScreen';
 import { SetUnlockPinScreen } from './components/auth/SetUnlockPinScreen';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { BillsScreen, BillSetupScreen, BillLayoutScreen } from './components/bills/BillsScreens';
+import { GstScreen } from './components/bills/GstScreens';
 
 import * as Updates from 'expo-updates';
 import { useBasicOnly } from './components/subscription/StandardOnly';
@@ -42,7 +43,7 @@ import { useStoreStore } from './store/useStoreStore';
 import { useOrdersStore } from './store/useOrdersStore';
 import { useCatalogStore } from './store/useCatalogStore';
 import { useCustomersStore } from './store/useCustomersStore';
-import { RetailCharge, cartLines, isOverdue } from './services/retail';
+import { RetailCharge, cartLines, gstOnTop, isOverdue } from './services/retail';
 import { makeQueuedBill, waitingText } from './services/offlineBills';
 import { BackScope } from './hooks/useBack';
 import { useKeyboardPad } from './hooks/useKeyboardPad';
@@ -96,7 +97,7 @@ export default function App() {
   }, [plansOpen]);
   const [paymentPending, setPaymentPending] = useState(false);
   // Bills screens open over the current tab; an estimate can be turned into a bill on Sell.
-  const [billsView, setBillsView] = useState<null | 'bills' | 'setup' | 'layout'>(null);
+  const [billsView, setBillsView] = useState<null | 'bills' | 'setup' | 'layout' | 'gst'>(null);
   const [layoutFrom, setLayoutFrom] = useState<null | 'setup'>(null); // where Bill layout goes back to
   const [profileOpen, setProfileOpen] = useState(false);
   const [peopleOpen, setPeopleOpen] = useState(false);
@@ -429,13 +430,16 @@ export default function App() {
       const moves = charge.items.map((i) => ({ key: i.key, qty: i.quantity, loose: i.loose }));
       const saveOnPhone = async (): Promise<Order> => {
         const cart = Object.fromEntries(charge.items.map((i) => [i.key, i.quantity]));
+        const lines = cartLines(useCatalogStore.getState().products, cart, !!charge.isWholesale);
+        const account = useCustomersStore.getState().customers.find((c) => c.id === (charge.creditCustomerId || charge.buyerId));
         const bill = makeQueuedBill({
           id,
           storeId,
           ticketNumber: await NativeStorageService.getNextOfflineTicketNumber(),
           charge,
-          lines: cartLines(useCatalogStore.getState().products, cart, !!charge.isWholesale),
-          customer: useCustomersStore.getState().customers.find((c) => c.id === charge.creditCustomerId),
+          lines,
+          account,
+          taxAdded: charge.isWholesale ? gstOnTop(lines, account) : undefined,
           now: new Date().toISOString(),
         });
         await syncEngine.queueOfflineOrder(bill, { method: charge.method, status: bill.paymentStatus, amount: bill.total });
@@ -456,6 +460,7 @@ export default function App() {
             paymentMethod: charge.method,
             immediatePayment: charge.method !== 'CREDIT',
             creditCustomerId: charge.creditCustomerId,
+            buyerId: charge.buyerId,
             customerName: charge.customerName,
             isWholesale: charge.isWholesale,
             cashTendered: charge.cashTendered,
@@ -683,6 +688,7 @@ export default function App() {
               onBills={(v) => { setLayoutFrom(null); setBillsView(v); }}
               onProfile={() => setProfileOpen(true)}
               onPeople={() => setPeopleOpen(true)}
+              onGst={() => setBillsView('gst')}
             />
           )}
           </>
@@ -698,6 +704,7 @@ export default function App() {
             <BillSetupScreen onBack={() => setBillsView(null)} onLayout={() => { setLayoutFrom('setup'); setBillsView('layout'); }} onBills={() => setBillsView('bills')} onProfile={() => setProfileOpen(true)} />
           ) : null}
           {billsView === 'layout' ? <BillLayoutScreen onBack={() => setBillsView(layoutFrom)} /> : null}
+          {billsView === 'gst' ? <GstScreen onBack={() => setBillsView(null)} onProfile={() => setProfileOpen(true)} /> : null}
           {peopleOpen ? <PeopleScreen onBack={() => setPeopleOpen(false)} /> : null}
           {profileOpen ? <ProfileScreen onBack={() => setProfileOpen(false)} /> : null}
         </View>

@@ -32,10 +32,10 @@ describe('Shop bills made without internet', () => {
     }
     throw new Error(key);
   };
-  const bill = (charge: any, lines: any[], now = new Date().toISOString()): QueuedBill =>
+  const bill = (charge: any, lines: any[], now = new Date().toISOString(), taxAdded?: number): QueuedBill =>
     makeQueuedBill({
       id: `sale_off_${++n}`, storeId: STORE, ticketNumber: `#K-${100 + n}`, now, lines,
-      charge: { items: [], ...charge }, customer: customers.find((c) => c.id === charge.creditCustomerId),
+      charge: { items: [], ...charge }, account: customers.find((c) => c.id === (charge.creditCustomerId || charge.buyerId)), taxAdded,
     });
   const record = (order: QueuedBill) => ({ id: order.id, clientOrderId: order.id, storeId: STORE, order, payment: { method: order.payMethod }, clientTimestamp: order.createdAt });
   const sync = (orders: QueuedBill[], h = headers) => request(app).post('/api/sync/retail').set(h).send(JSON.parse(JSON.stringify({ storeId: STORE, records: orders.map(record) })));
@@ -169,6 +169,76 @@ describe('Shop bills made without internet', () => {
     expect(shape(shelf)).toEqual(shape(after));
     const afterBook = (await request(app).get('/api/retail/customers').set(headers)).body.customers;
     expect(book.map((c: any) => [c.id, c.owes, c.oldestDueAt])).toEqual(afterBook.map((c: any) => [c.id, c.owes, c.oldestDueAt]));
+  });
+
+  describe('in a shop with GST invoices', () => {
+    const KA = '29AAGCB7383J1Z4';
+    const MH = '27AAPFU0939F1ZV';
+    const gstOn = async (wholesaleExtra: boolean, rate = 5) => {
+      await execute("UPDATE stores SET gstin = $1, address = '12 Mill Road' WHERE id = $2", [KA, STORE]);
+      await execute('UPDATE products SET hsn = $1, gst_rate = $2 WHERE store_id = $3', ['1513', rate, STORE]);
+      const r = await request(app).put('/api/gst').set(headers).send({ on: true, legalName: 'Nila Traders LLP', wholesaleExtra });
+      expect(r.status).toBe(200);
+    };
+    const shopOrder = (tax?: number, over: any = {}) => bill({ method: 'UPI', isWholesale: true, buyerId: 'ncust_1', customerName: 'Arun Bakery', ...over }, [line(VCO, 12, true)], undefined, tax); // goods ₹3,360, 5% = ₹168
+    const saved = async (id: string) => ({ o: await queryOne('SELECT * FROM orders WHERE id = $1', [id]), d: await queryOne('SELECT * FROM gst_documents WHERE order_id = $1', [id]) });
+
+    it('gives the invoice its number and buyer when it arrives, with GST on top', async () => {
+      await gstOn(true);
+      await execute('UPDATE credit_customers SET gstin = $1, address = $2 WHERE id = $3', [MH, '1 Fort Road, Mumbai', 'ncust_1']);
+      const b = shopOrder(168);
+      expect(b.total).toBe(3528);
+      expect((await sync([b])).body.failedOrderIds).toEqual([]);
+      const { o, d } = await saved(b.id);
+      expect([Number(o.total), Number(o.tax_added), o.buyer_id]).toEqual([3528, 168, 'ncust_1']);
+      expect([Number(d.total), Number(d.igst), Number(d.taxable)]).toEqual([3528, 168, 3360]);
+      expect(JSON.parse(d.buyer_json).gstin).toBe(MH);
+      expect(o.invoice_number).toBe(d.number);
+    });
+
+    it.each([
+      ['the GST rate changed', async () => { await gstOn(true, 18); }],
+      ['prices now include GST', async () => { await gstOn(true); await gstOn(false); }],
+      ['the item lost its HSN code', async () => { await gstOn(true); await execute('UPDATE products SET hsn = NULL WHERE store_id = $1', [STORE]); }],
+      ['GST was turned off', async () => { await gstOn(true); await request(app).put('/api/gst').set(headers).send({ on: false }).expect(200); }],
+    ])('the customer’s total stands when %s before the sync', async (_, change) => {
+      await change();
+      const before = await owes('ncust_1');
+      const b = shopOrder(168, { method: 'CREDIT', creditCustomerId: 'ncust_1' });
+      await sync([b]);
+      const { o, d } = await saved(b.id);
+      expect(Number(o.total)).toBe(3528);
+      expect(await owes('ncust_1')).toBe(before + 3528);
+      if (d) expect(Number(d.total)).toBe(3528);
+      // An invoice made later, once the HSN is in, is for the same amount.
+      if (o.gst_pending) {
+        await gstOn(true);
+        expect(Number((await saved(b.id)).d.total)).toBe(3528);
+      }
+    });
+
+    it('adds nothing when the phone had no rate for the item yet and it got one before the sync', async () => {
+      await gstOn(true);
+      const b = shopOrder(0);
+      await sync([b]);
+      const { o, d } = await saved(b.id);
+      expect([Number(o.total), Number(d.total)]).toEqual([3360, 3360]);
+    });
+
+    it('does not add GST later to an order sold at prices that include it', async () => {
+      await gstOn(true);
+      const b = shopOrder();
+      await sync([b]);
+      const { o, d } = await saved(b.id);
+      expect([Number(o.total), Number(d.total)]).toEqual([3360, 3360]);
+    });
+
+    it('a counter bill gets an invoice for what was paid', async () => {
+      await gstOn(true);
+      const b = bill({ method: 'CASH' }, [line(VCO, 1), line('nprod_tur', 500)]);
+      await sync([b]);
+      expect(Number((await saved(b.id)).d.total)).toBe(b.total);
+    });
   });
 
   it('tells the owner in plain words why bills are waiting', () => {

@@ -125,6 +125,10 @@ export interface BillRow {
   total: number;
   due: number;
   payMethod?: string;
+  /** The sale has a GST invoice. */
+  gst?: boolean;
+  /** A sale made offline that waits for an item's HSN code or rate. */
+  gstPending?: boolean;
   /** Estimates: OPEN or BILLED. Bills: CANCELLED. */
   status?: string;
   /** Estimates: the cart that turns it into a bill. */
@@ -132,6 +136,32 @@ export interface BillRow {
   createdAt: string;
   path: string;
 }
+
+export interface GstStatus {
+  on: boolean;
+  scheme: 'REGULAR' | 'COMPOSITION';
+  gstin?: string;
+  address?: string;
+  legalName?: string;
+  wholesaleExtra: boolean;
+  prefix: string;
+  next: number;
+  /** The next invoice number in full, like INV/26-27/12. */
+  nextNumber: string;
+  /** An invoice was already made this financial year, so its numbering is fixed. */
+  seriesLocked: boolean;
+  /** Offline sales waiting for an item's HSN code or rate. */
+  pending: number;
+}
+export interface GstNote { id: string; number: string; date: string; total: number; path: string }
+export interface GstInvoice {
+  number: string;
+  cancelled: boolean;
+  /** qty is pieces, or kg for loose goods. amount includes GST. */
+  lines: { itemId: string; name: string; unit: 'NOS' | 'KGS'; qty: number; returned: number; amount: number }[];
+  notes: GstNote[];
+}
+export interface GstReport { label: string; invoices: number; creditNotes: number; cancelled: number; taxable: number; tax: number; total: number; pending: number; path: string }
 
 export type BillVia = 'WHATSAPP' | 'EMAIL' | 'BOTH';
 
@@ -545,11 +575,14 @@ class NativeApiClient {
     creditLimit?: number;
     /** What they already owed before floq. */
     owes?: number;
+    gstin?: string;
+    address?: string;
+    stateCode?: string;
   }): Promise<{ customer: CreditCustomer }> {
     return this.request('/retail/customers', { method: 'POST', body: JSON.stringify(data) });
   }
 
-  public async updateCustomer(id: string, data: { name?: string; kind?: 'SHOP' | 'REGULAR'; phone?: string; creditLimit?: number }): Promise<{ customer: CreditCustomer }> {
+  public async updateCustomer(id: string, data: { name?: string; kind?: 'SHOP' | 'REGULAR'; phone?: string; creditLimit?: number; gstin?: string; address?: string; stateCode?: string }): Promise<{ customer: CreditCustomer }> {
     return this.request(`/retail/customers/${id}`, { method: 'PATCH', body: JSON.stringify(data) });
   }
 
@@ -617,6 +650,33 @@ class NativeApiClient {
     return this.request('/bills/statements', { method: 'POST', body: JSON.stringify({ customerId, period }) });
   }
 
+  public async getGst(): Promise<{ gst: GstStatus }> {
+    return this.request('/gst');
+  }
+
+  public async saveGst(data: { on: boolean; scheme?: GstStatus['scheme']; legalName?: string; wholesaleExtra?: boolean; prefix?: string; next?: number }): Promise<{ gst: GstStatus }> {
+    return this.request('/gst', { method: 'PUT', body: JSON.stringify(data) });
+  }
+
+  /** The same HSN code and rate for one or more products. */
+  public async setProductsGst(ids: string[], hsn: string, rate?: number): Promise<{ success: boolean }> {
+    return this.request('/gst/products', { method: 'PUT', body: JSON.stringify({ ids, hsn, rate: rate ?? null }) });
+  }
+
+  public async getGstInvoice(orderId: string): Promise<{ invoice: GstInvoice }> {
+    return this.request(`/gst/invoices/${orderId}`);
+  }
+
+  /** Goods came back: makes a credit note. The id is made here, so a retry is safe. */
+  public async returnGoods(orderId: string, data: { id: string; lines: { itemId: string; qty: number }[]; restock: boolean; refund: 'CASH' | 'UPI' }): Promise<{ note: { number: string; total: number; path: string; offDues: number; refund: number } }> {
+    return this.request(`/gst/invoices/${orderId}/return`, { method: 'POST', body: JSON.stringify(data) });
+  }
+
+  /** period: 'YYYY-MM' for a month, 'YYYY-MMq' for the quarter ending in it. */
+  public async getGstReport(period: string): Promise<{ report: GstReport }> {
+    return this.request(`/gst/report?period=${period}`);
+  }
+
   public async setBillNumbering(next: number): Promise<{ nextNumber: number }> {
     return this.request('/bills/numbering', { method: 'PUT', body: JSON.stringify({ next }) });
   }
@@ -631,6 +691,8 @@ class NativeApiClient {
     stockGrams?: number;
     dailyGrams?: number;
     costPerKg?: number;
+    hsn?: string;
+    gstRate?: number;
     pack?: { size: string; price: number; wholesalePrice?: number; costPrice?: number; stock: number; caseQty?: number; dailyRate?: number };
   }): Promise<{ id: string }> {
     return this.request('/retail/products', { method: 'POST', body: JSON.stringify(data) });
