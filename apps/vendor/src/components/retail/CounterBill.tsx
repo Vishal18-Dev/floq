@@ -619,6 +619,7 @@ function EstimateSend({ cart, lines, total, onClose }: { cart: Cart; lines: Retu
 
 /* ---------- Done receipt ---------- */
 function DoneScreen({ receipt, onNewBill }: { receipt: Receipt; onNewBill: () => void }) {
+  const gst = useStoreStore((st) => !!st.settings?.gst);
   const shop = useStoreStore((st) => st.store?.name) || 'floq';
   const [sending, setSending] = useState(false);
   const chip =
@@ -644,7 +645,7 @@ function DoneScreen({ receipt, onNewBill }: { receipt: Receipt; onNewBill: () =>
       </Text>
       <View style={{ marginTop: 'auto', gap: 8 }}>
         <TouchableOpacity style={styles.sendBillBtn} onPress={() => setSending(true)}>
-          <Text style={styles.sendBillText}>Send bill</Text>
+          <Text style={styles.sendBillText}>{gst ? 'Send invoice' : 'Send bill'}</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.newBillBtn} onPress={onNewBill}>
           <Text style={styles.newBillText}>New bill</Text>
@@ -652,14 +653,14 @@ function DoneScreen({ receipt, onNewBill }: { receipt: Receipt; onNewBill: () =>
       </View>
       {sending ? (
         <SendSheet
-          title="Send the bill"
+          title={gst ? 'Send the invoice' : 'Send the bill'}
           heading={chip}
           amount={receipt.total}
           defaultPhone={receipt.phone}
           defaultName={receipt.customerName}
           makeLink={async (c) => {
             const r = await api.shareBill(receipt.orderId, c);
-            return { url: api.publicUrl(r.path), label: `Bill ${r.number}` };
+            return { url: api.publicUrl(r.path), label: `${gst ? 'Invoice' : 'Bill'} ${r.number}` };
           }}
           message={(label, url) => `${shop}: ${label} for ${INR(receipt.total)}. See or save your bill: ${url}`}
           onClose={() => setSending(false)}

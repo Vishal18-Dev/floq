@@ -62,7 +62,7 @@ const FEATURES: Record<Business, Record<'basic' | 'standard' | 'premium', string
       'Wholesale orders by the case, on credit',
       'Month view with profit',
       'Unlimited staff logins',
-      'GST invoices (coming soon)',
+      'GST invoices, and a monthly file for your CA',
     ],
     premium: ['Everything in Standard', 'AI money helper for cash flow and planning'],
   },

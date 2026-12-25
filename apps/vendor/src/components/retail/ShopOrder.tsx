@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert } from 'react-native';
 import { Product, CreditCustomer, Order } from '@floq/types';
+import { gstBreakup } from '@floq/utils';
 import { palette, fonts } from '../../theme';
 import { INR, entries, cartLines, cartTotal, retailPrefs, paisa, Cart, RetailCharge } from '../../services/retail';
 import { SendSheet } from '../bills/SendSheet';
@@ -55,7 +56,14 @@ export function ShopOrder({
     if (cs > 0) unitsCart[e.key] = cs * (e.pack?.caseQty || 1);
   }
   const lines = cartLines(products, unitsCart, true);
-  const total = cartTotal(lines);
+  const goods = cartTotal(lines);
+  // Prices quoted plus GST: the server works out the same figure for the invoice.
+  const gst = useStoreStore((st) => st.settings?.gst);
+  const home = useStoreStore((st) => st.store?.gstin)?.slice(0, 2);
+  const taxed = gst?.wholesaleExtra
+    ? gstBreakup(lines.map((l) => ({ amount: l.amount, rate: l.entry.product.gstRate || 0 })), { extra: true, interState: !!cust?.stateCode && cust.stateCode !== home })
+    : null;
+  const total = taxed ? taxed.total : goods;
   const live = total > 0;
 
   const newOwes = paisa((cust?.owes || 0) + (terms === 'CREDIT' ? total : 0));
@@ -82,6 +90,7 @@ export function ShopOrder({
         items,
         method: terms,
         creditCustomerId: terms === 'CREDIT' ? cust.id : undefined,
+        buyerId: cust.id,
         customerName: cust.name,
         isWholesale: true,
       };
@@ -121,7 +130,7 @@ export function ShopOrder({
             defaultName={done.cust}
             makeLink={async (c) => {
               const r = await api.shareBill(done.orderId, c);
-              return { url: api.publicUrl(r.path), label: `Bill ${r.number}` };
+              return { url: api.publicUrl(r.path), label: `${gst ? 'Invoice' : 'Bill'} ${r.number}` };
             }}
             message={(label, url) => `${shop}: ${label} for ${INR(done.total)}${done.terms === 'CREDIT' ? `, due in ${CREDIT_DAYS} days` : ''}. See or save it here: ${url}`}
             onClose={() => setSending(false)}
@@ -205,6 +214,7 @@ export function ShopOrder({
             ? `Over their credit limit by ${INR(over)}. Ask for part payment first.`
             : `After this order they owe ${INR(newOwes)}${cust.creditLimit > 0 ? ` of ${INR(cust.creditLimit)}` : ''}.`}
         </Text>
+        {taxed && live ? <Text style={styles.creditLine}>{INR(goods)} + GST {INR(paisa(total - goods))}</Text> : null}
         <TouchableOpacity style={[styles.sendBtn, (!live || busy) && styles.sendBtnOff]} disabled={!live || busy} onPress={send} activeOpacity={0.85}>
           <Text style={[styles.sendLabel, (!live || busy) && styles.sendLabelOff]}>{busy ? '…' : cust ? 'Make invoice' : 'Choose shop'}</Text>
           <Text style={[styles.sendTotal, (!live || busy) && styles.sendLabelOff]}>{INR(total)}</Text>

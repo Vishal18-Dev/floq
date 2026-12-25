@@ -161,6 +161,9 @@ export interface Product {
   isLoose?: boolean;
   /** Loose price per kg. */
   perKg?: number;
+  /** For GST invoices. */
+  hsn?: string;
+  gstRate?: number;
   /** Loose buying price per kg. */
   costPerKg?: number;
   /** Loose stock in grams. */
@@ -180,6 +183,10 @@ export interface CreditCustomer {
   name: string;
   kind: CreditCustomerKind;
   phone?: string;
+  /** For GST invoices. A registered buyer's state is the first two digits of the GSTIN. */
+  gstin?: string;
+  address?: string;
+  stateCode?: string;
   creditLimit: number;
   /** Denormalised balance (sum of the dues ledger). */
   owes: number;
@@ -188,7 +195,7 @@ export interface CreditCustomer {
   createdAt: string;
 }
 
-export type DueEntryKind = 'CHARGE' | 'PAYMENT';
+export type DueEntryKind = 'CHARGE' | 'PAYMENT' | 'RETURN';
 
 /** One line of the credit ledger: a credit sale (CHARGE) or a repayment (PAYMENT). */
 export interface DueEntry {
@@ -290,6 +297,8 @@ export interface Order {
   ticketNumber: string;
   subtotal: number;
   discount: number;
+  /** GST added on top of the lines (shops that quote prices plus GST), with the round-off. */
+  taxAdded?: number;
   total: number;
   notes?: string;
   items: OrderItem[];
@@ -350,6 +359,8 @@ export interface StoreSettings {
   autoAcceptQrOrders: boolean;
   upiId?: string;
   upiName?: string;
+  /** Set when the shop issues GST invoices. wholesaleExtra: shop orders are quoted plus GST. */
+  gst?: { scheme: 'REGULAR' | 'COMPOSITION'; wholesaleExtra: boolean };
   /** Retail: whether credit (udhaar) is offered. Off hides Dues + the on-credit
    *  pay option everywhere. */
   creditEnabled: boolean;

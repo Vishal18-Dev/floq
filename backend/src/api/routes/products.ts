@@ -91,6 +91,8 @@ router.get('/', async (req: AuthenticatedRequest, res: Response, next) => {
       isLoose: Boolean(p.is_loose),
       perKg: p.per_kg != null ? Number(p.per_kg) : undefined,
       stockGrams: p.stock_grams != null ? Number(p.stock_grams) : undefined,
+      hsn: p.hsn || undefined,
+      gstRate: p.gst_rate != null ? Number(p.gst_rate) : undefined,
       costPerKg: seesCosts && p.cost_per_kg != null ? Number(p.cost_per_kg) : undefined,
       dailyGrams: pace[p.id] ?? (p.daily_grams != null ? Number(p.daily_grams) : undefined),
       createdAt: new Date(p.created_at).toISOString(),

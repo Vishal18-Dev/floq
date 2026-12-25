@@ -22,6 +22,7 @@ import { LockScreen } from './components/auth/LockScreen';
 import { SetUnlockPinScreen } from './components/auth/SetUnlockPinScreen';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { BillsScreen, BillSetupScreen, BillLayoutScreen } from './components/bills/BillsScreens';
+import { GstScreen } from './components/bills/GstScreens';
 
 import * as Updates from 'expo-updates';
 import { useBasicOnly } from './components/subscription/StandardOnly';
@@ -92,7 +93,7 @@ export default function App() {
   }, [plansOpen]);
   const [paymentPending, setPaymentPending] = useState(false);
   // Bills screens open over the current tab; an estimate can be turned into a bill on Sell.
-  const [billsView, setBillsView] = useState<null | 'bills' | 'setup' | 'layout'>(null);
+  const [billsView, setBillsView] = useState<null | 'bills' | 'setup' | 'layout' | 'gst'>(null);
   const [layoutFrom, setLayoutFrom] = useState<null | 'setup'>(null); // where Bill layout goes back to
   const [profileOpen, setProfileOpen] = useState(false);
   const [peopleOpen, setPeopleOpen] = useState(false);
@@ -413,6 +414,7 @@ export default function App() {
           paymentMethod: charge.method,
           immediatePayment: charge.method !== 'CREDIT',
           creditCustomerId: charge.creditCustomerId,
+          buyerId: charge.buyerId,
           customerName: charge.customerName,
           isWholesale: charge.isWholesale,
           cashTendered: charge.cashTendered,
@@ -626,6 +628,7 @@ export default function App() {
               onBills={(v) => { setLayoutFrom(null); setBillsView(v); }}
               onProfile={() => setProfileOpen(true)}
               onPeople={() => setPeopleOpen(true)}
+              onGst={() => setBillsView('gst')}
             />
           )}
           </>
@@ -641,6 +644,7 @@ export default function App() {
             <BillSetupScreen onBack={() => setBillsView(null)} onLayout={() => { setLayoutFrom('setup'); setBillsView('layout'); }} onBills={() => setBillsView('bills')} onProfile={() => setProfileOpen(true)} />
           ) : null}
           {billsView === 'layout' ? <BillLayoutScreen onBack={() => setBillsView(layoutFrom)} /> : null}
+          {billsView === 'gst' ? <GstScreen onBack={() => setBillsView(null)} onProfile={() => setProfileOpen(true)} /> : null}
           {peopleOpen ? <PeopleScreen onBack={() => setPeopleOpen(false)} /> : null}
           {profileOpen ? <ProfileScreen onBack={() => setProfileOpen(false)} /> : null}
         </View>
