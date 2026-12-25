@@ -34,22 +34,20 @@ function body(d: GstDocument, shop: Shop, o: { buyerName?: string; discount: num
   ].filter(Boolean).join('<br>');
   const unit = (l: GstDocument['lines'][number]) => `${l.qty} ${l.unit === 'KGS' ? 'kg' : 'nos'}`;
 
-  const rows = d.lines
-    .map((l, i) =>
-      roll
-        ? `<tr><td>${esc(l.name)}<br><span class="muted">HSN ${esc(l.hsn)}${taxed ? ` · GST ${pct(l.rate)}` : ''}</span></td><td class="r">${unit(l)}</td><td class="r">${money(l.taxable)}</td></tr>`
-        : `<tr><td>${i + 1}</td><td>${esc(l.name)}</td><td>${esc(l.hsn)}</td><td class="r">${unit(l)}</td><td class="r">${money(l.taxable / l.qty)}</td><td class="r">${money(l.taxable)}</td>${
-            !taxed ? '' : inter
-              ? `<td class="r">${money(l.igst)}<br><span class="muted">${pct(l.rate)}</span></td>`
-              : `<td class="r">${money(l.cgst)}<br><span class="muted">${pct(l.rate / 2)}</span></td><td class="r">${money(l.sgst)}<br><span class="muted">${pct(l.rate / 2)}</span></td>`
-          }<td class="r">${money(l.taxable + l.cgst + l.sgst + l.igst)}</td></tr>`
-    )
+  const slimRows = d.lines
+    .map((l) => `<tr><td>${esc(l.name)}<br><span class="muted">HSN ${esc(l.hsn)}${taxed ? ` · GST ${pct(l.rate)}` : ''} · ${money(l.taxable / l.qty)} each</span></td><td class="r">${unit(l)}</td><td class="r">${money(l.taxable)}</td></tr>`)
     .join('');
-  const head = roll
-    ? `<tr><th>Item</th><th class="r">Qty</th><th class="r">${taxed ? 'Before GST' : 'Amount'}</th></tr>`
-    : `<tr><th>#</th><th>Item</th><th>HSN</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">${taxed ? 'Taxable value' : 'Value'}</th>${
-        !taxed ? '' : inter ? '<th class="r">IGST</th>' : `<th class="r">CGST</th><th class="r">${sg}</th>`
-      }<th class="r">Total</th></tr>`;
+  const slim = `<table><thead><tr><th>Item</th><th class="r">Qty</th><th class="r">${taxed ? 'Before GST' : 'Amount'}</th></tr></thead><tbody>${slimRows}</tbody></table>`;
+  const rows = d.lines
+    .map((l, i) => `<tr><td>${i + 1}</td><td>${esc(l.name)}</td><td>${esc(l.hsn)}</td><td class="r">${unit(l)}</td><td class="r">${money(l.taxable / l.qty)}</td><td class="r">${money(l.taxable)}</td>${
+      !taxed ? '' : inter
+        ? `<td class="r">${money(l.igst)}<br><span class="muted">${pct(l.rate)}</span></td>`
+        : `<td class="r">${money(l.cgst)}<br><span class="muted">${pct(l.rate / 2)}</span></td><td class="r">${money(l.sgst)}<br><span class="muted">${pct(l.rate / 2)}</span></td>`
+    }<td class="r">${money(l.taxable + l.cgst + l.sgst + l.igst)}</td></tr>`)
+    .join('');
+  const wide = `<table><thead><tr><th>#</th><th>Item</th><th>HSN</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">${taxed ? 'Taxable' : 'Value'}</th>${
+    !taxed ? '' : inter ? '<th class="r">IGST</th>' : `<th class="r">CGST</th><th class="r">${sg}</th>`
+  }<th class="r">Total</th></tr></thead><tbody>${rows}</tbody></table>`;
 
   // Tax by rate: needed on the narrow roll, handy for the buyer's accountant on A4.
   const byRate = new Map<number, { taxable: number; cgst: number; sgst: number; igst: number }>();
@@ -66,8 +64,8 @@ function body(d: GstDocument, shop: Shop, o: { buyerName?: string; discount: num
   const totals = `<table class="sums"><tbody>${taxed ? sum('Taxable value', d.taxable) + (inter ? sum('IGST', d.igst) : sum('CGST', d.cgst) + sum(sg, d.sgst)) : ''}${d.roundOff ? sum('Round off', d.roundOff) : ''}
 <tr class="tot"><td>Total</td><td class="r">₹${money(d.total)}</td></tr></tbody></table>`;
 
-  return `<style>.cols{display:flex;flex-wrap:wrap;gap:8px 32px;margin-top:10px}.cols>div{flex:1 1 ${roll ? '100%' : '220px'}}.sums{max-width:${roll ? 'none' : '320px'};margin-left:auto}.sign{text-align:right;margin-top:36px}
-table{break-inside:auto}tr{break-inside:avoid}.scroll{overflow-x:auto}</style>
+  return `<style>.cols{display:flex;flex-wrap:wrap;gap:8px 32px;margin-top:10px}.cols>div{flex:1 1 ${roll ? '100%' : '220px'}}.sums{max-width:${roll ? 'none' : '320px'};margin-left:auto}.sign{text-align:right}.foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px 24px}.foot>.sign{margin-left:auto}
+tr{break-inside:avoid}.slim{display:none}@media(max-width:640px){.wide{display:none}.slim{display:block}}</style>
 <h2>${titleOf(d)}</h2>${d.kind === 'INVOICE' ? '<p class="muted">Original for recipient</p>' : ''}
 ${d.cancelled ? '<p><span class="chip owe">Cancelled</span></p>' : ''}
 <p class="muted">${d.seller.legalName ? `${esc(d.seller.legalName)}<br>` : ''}GSTIN ${esc(d.seller.gstin)} · ${esc(state(d.seller.state))}</p>
@@ -76,12 +74,11 @@ ${d.dueDate ? `<br><span class="muted">Due by</span> ${dmy(d.dueDate)}` : ''}${o
 <br><span class="muted">Place of supply</span> ${esc(state(d.placeOfSupply))}<br><span class="muted">Reverse charge</span> No</div>
 <div><span class="muted">Bill to</span><br>${buyer}</div></div>
 ${d.scheme === 'COMPOSITION' ? '<p class="muted">Composition taxable person, not eligible to collect tax on supplies</p>' : ''}
-<div class="scroll"><table><thead>${head}</thead><tbody>${rows}</tbody></table></div>
+${roll ? slim : `<div class="wide">${wide}</div><div class="slim">${slim}</div>`}
 ${o.discount ? `<p class="muted">Values are after a discount of ${inr(o.discount)}.</p>` : ''}
-${totals}<p class="muted">${esc(rupeesInWords(d.total))}</p>${roll || byRate.size > 1 ? summary : ''}
+${totals}<p class="muted">${esc(rupeesInWords(d.total))}</p>${roll || byRate.size > 1 ? summary : `<div class="slim">${summary}</div>`}
 ${d.reason ? `<p class="muted">Reason: ${esc(d.reason)}</p>` : ''}
-${o.after}
-<p class="sign">For ${esc(d.seller.legalName || d.seller.name)}<br><br><br><span class="muted">Authorised signatory</span></p>`;
+<div class="foot"><div>${o.after}</div><p class="sign">For ${esc(d.seller.legalName || d.seller.name)}<br><br><br><span class="muted">Authorised signatory</span></p></div>`;
 }
 
 /** The GST invoice for a sale, or null when it has a plain bill. */
