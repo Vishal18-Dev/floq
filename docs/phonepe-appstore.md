@@ -48,6 +48,10 @@ eas update --channel production --message "..."
 
 Before each new store upload, bump `android.versionCode` in `app.json`. The store refuses a version code it has already seen, and Android refuses to update to a lower one.
 
+### Google Play Protect blocks this APK outside a store
+
+The APK can read UPI payment alerts (`apps/vendor/modules/floq-payment-alerts`). Google [blocks apps with notification access](https://developers.google.com/android/play-protect/warning-dev-guidance) in some countries, [India included](https://blog.google/intl/en-in/products/launching-enhanced-fraud-protection-pilot-in-india/), when they are downloaded from a browser, a messaging app or a file manager. This most likely blocked an install on Dec 24 2026, and the same app without that module installed. So send shops to the store listing, not an APK link.
+
 ## Screenshots
 
 `store/phonepe-appstore/screenshots/` holds six 1080 × 2160 screenshots of the current app with sample shops: counter bill, shop order, dues, stock, day and food counter. They come from the app's own code running in a browser (Dec 24 2026), so check them against your phone before you upload. If anything looks different, take your own instead: sign in with the reviewer demo shop (`docs/store-review-setup.md` §1), never a real merchant's shop.
@@ -61,7 +65,7 @@ Retake them whenever the app's look changes. The store rejects screenshots that 
 floq: Billing, Stock & Khata
 ```
 
-**Short description** (168 of 200 characters)
+**Short description** (177 of 200 characters)
 ```
 Fast billing, stock and khata (credit book) for kirana shops, distributors, tea stalls and food counters. UPI QR and WhatsApp reminders. English, Hindi, Tamil, Marathi, Kannada.
 ```
