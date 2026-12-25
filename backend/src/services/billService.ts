@@ -3,15 +3,16 @@ import QRCode from 'qrcode';
 import { businessDate as istBusinessDate } from '@floq/utils';
 import { config } from '../config';
 import { query, queryOne, transaction } from '../db';
+import { HttpError } from '../api/middleware/errorHandler';
 import { parseSnapshot } from './storeProfile';
 
 /* ---------- Share links ----------
- * A bill link carries what it points at (b = bill, e = estimate, s = statement)
- * plus an HMAC, so links can't be guessed or walked by changing an id.
+ * A bill link carries what it points at (b = bill, e = estimate, s = statement,
+ * c = GST credit note, g = GST report for a period) plus an HMAC, so links can't be guessed or walked by changing an id.
  * ponytail: keyed off JWT_SECRET; rotating that secret breaks old links. Give
  * links their own env secret if rotation ever happens. */
 
-type LinkKind = 'b' | 'e' | 's';
+type LinkKind = 'b' | 'e' | 's' | 'c' | 'g';
 
 const mac = (raw: string) =>
   crypto.createHmac('sha256', `${config.jwtSecret}:bill-link`).update(raw).digest('base64url').slice(0, 16);
@@ -44,8 +45,10 @@ export async function nextBillNumber(client: any, storeId: string): Promise<stri
 /** Give an order a bill number if it has none yet. Safe to call twice. */
 export async function ensureBillNumber(storeId: string, orderId: string): Promise<string | null> {
   return transaction(async (client) => {
-    const o = (await client.query('SELECT invoice_number FROM orders WHERE id = $1 AND store_id = $2', [orderId, storeId])).rows[0];
+    const o = (await client.query('SELECT invoice_number, gst_pending FROM orders WHERE id = $1 AND store_id = $2', [orderId, storeId])).rows[0];
     if (!o) return null;
+    // Its number has to come from the GST series, once the item's details are in.
+    if (o.gst_pending) throw new HttpError(409, 'GST_DETAILS_MISSING', 'An item on this bill has no HSN code or GST rate yet. Add it in Settings, GST invoices, and the invoice is made.');
     if (o.invoice_number) return o.invoice_number as string;
     const no = await nextBillNumber(client, storeId);
     await client.query('UPDATE orders SET invoice_number = $1 WHERE id = $2', [no, orderId]);
@@ -82,45 +85,63 @@ export async function applyPayment(
     const amount = amountIn == null ? owes : Math.min(Number(amountIn), owes);
     if (!(amount > 0)) return cust;
 
-    const now = new Date().toISOString();
-    const note = [opts.method, opts.note].filter(Boolean).join(' · ') || null;
-    await client.query(
-      `INSERT INTO dues_entries (id, store_id, customer_id, order_id, kind, amount, note, method, business_date, created_at)
-       VALUES ($1, $2, $3, $4, 'PAYMENT', $5, $6, $7, $8, $9)`,
-      [crypto.randomUUID(), storeId, customerId, opts.orderId || null, -amount, note, opts.method || null, istBusinessDate(), now]
-    );
-
-    const open = (
-      await client.query(
-        `SELECT id, total, amount_paid, created_at FROM orders
-         WHERE store_id = $1 AND credit_customer_id = $2 AND pay_method = 'CREDIT' AND status <> 'CANCELLED' AND amount_paid < total
-         ORDER BY created_at ASC`,
-        [storeId, customerId]
-      )
-    ).rows as any[];
-    const target = open.findIndex((o) => o.id === opts.orderId);
-    if (target > 0) open.unshift(...open.splice(target, 1));
-
-    let left = amount;
-    let firstUnpaid: string | null = null;
-    for (const o of open) {
-      const due = paisa(Number(o.total) - Number(o.amount_paid));
-      const take = Math.min(left, due);
-      if (take > 0) {
-        await client.query('UPDATE orders SET amount_paid = $1 WHERE id = $2', [paisa(Number(o.amount_paid) + take), o.id]);
-        left = paisa(left - take);
-      }
-      if (take < due && (!firstUnpaid || o.created_at < firstUnpaid)) firstUnpaid = o.created_at;
-    }
-
-    const newOwes = paisa(owes - amount);
-    await client.query('UPDATE credit_customers SET owes = $1, oldest_due_at = $2 WHERE id = $3', [
-      newOwes,
-      newOwes <= 0 ? null : firstUnpaid || cust.oldest_due_at,
-      customerId,
-    ]);
+    await settleDues(client, storeId, cust, amount, {
+      kind: 'PAYMENT',
+      orderId: opts.orderId,
+      method: opts.method,
+      note: [opts.method, opts.note].filter(Boolean).join(' · ') || undefined,
+    });
     return (await client.query('SELECT * FROM credit_customers WHERE id = $1', [customerId])).rows[0];
   });
+}
+
+/**
+ * Take `amount` off a customer's account, whose row the caller has locked: the
+ * ledger, the balance and the bills, the named one first and then the oldest.
+ * RETURN is goods sent back on a credit note, which is not money collected.
+ */
+export async function settleDues(
+  client: any,
+  storeId: string,
+  cust: any,
+  amount: number,
+  opts: { kind: 'PAYMENT' | 'RETURN'; orderId?: string; method?: string; note?: string }
+): Promise<void> {
+  await client.query(
+    `INSERT INTO dues_entries (id, store_id, customer_id, order_id, kind, amount, note, method, business_date, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+    [crypto.randomUUID(), storeId, cust.id, opts.orderId || null, opts.kind, -amount, opts.note || null, opts.method || null, istBusinessDate(), new Date().toISOString()]
+  );
+
+  const open = (
+    await client.query(
+      `SELECT id, total, amount_paid, created_at FROM orders
+       WHERE store_id = $1 AND credit_customer_id = $2 AND pay_method = 'CREDIT' AND status <> 'CANCELLED' AND amount_paid < total
+       ORDER BY created_at ASC`,
+      [storeId, cust.id]
+    )
+  ).rows as any[];
+  const target = open.findIndex((o) => o.id === opts.orderId);
+  if (target > 0) open.unshift(...open.splice(target, 1));
+
+  let left = amount;
+  let firstUnpaid: string | null = null;
+  for (const o of open) {
+    const due = paisa(Number(o.total) - Number(o.amount_paid));
+    const take = Math.min(left, due);
+    if (take > 0) {
+      await client.query('UPDATE orders SET amount_paid = $1 WHERE id = $2', [paisa(Number(o.amount_paid) + take), o.id]);
+      left = paisa(left - take);
+    }
+    if (take < due && (!firstUnpaid || o.created_at < firstUnpaid)) firstUnpaid = o.created_at;
+  }
+
+  const newOwes = paisa(Number(cust.owes) - amount);
+  await client.query('UPDATE credit_customers SET owes = $1, oldest_due_at = $2 WHERE id = $3', [
+    newOwes,
+    newOwes <= 0 ? null : firstUnpaid || cust.oldest_due_at,
+    cust.id,
+  ]);
 }
 
 /* ---------- Page rendering ---------- */
@@ -129,17 +150,17 @@ const LABELS = {
   en: {
     bill: 'Bill', estimate: 'Estimate', statement: 'Statement', no: 'No.', billTo: 'Bill to', item: 'Item', qty: 'Qty',
     rate: 'Rate', amount: 'Amount', total: 'Total', paid: 'Paid', due: 'To pay', date: 'Date', what: 'What',
-    scan: 'Scan to pay', pay: 'Pay', opening: 'Balance before', cancelled: 'Cancelled', save: 'Save as PDF', estNote: 'This is an estimate, not a bill.',
+    scan: 'Scan to pay', pay: 'Pay', opening: 'Balance before', cancelled: 'Cancelled', creditNote: 'Credit note', save: 'Save as PDF', estNote: 'This is an estimate, not a bill.',
   },
   hi: {
     bill: 'बिल', estimate: 'अनुमान', statement: 'खाते का विवरण', no: 'क्र.', billTo: 'ग्राहक', item: 'सामान', qty: 'मात्रा',
     rate: 'दर', amount: 'राशि', total: 'कुल', paid: 'भुगतान हुआ', due: 'बाकी', date: 'तारीख', what: 'विवरण',
-    scan: 'स्कैन करके भुगतान करें', pay: 'भुगतान करें', opening: 'पिछला बाकी', cancelled: 'रद्द', save: 'PDF सेव करें', estNote: 'यह अनुमान है, बिल नहीं।',
+    scan: 'स्कैन करके भुगतान करें', pay: 'भुगतान करें', opening: 'पिछला बाकी', cancelled: 'रद्द', creditNote: 'क्रेडिट नोट', save: 'PDF सेव करें', estNote: 'यह अनुमान है, बिल नहीं।',
   },
 };
 type LabelKey = keyof typeof LABELS.en;
 
-const esc = (v: any) =>
+export const esc = (v: any) =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 export const inr = (n: number) => {
@@ -148,14 +169,14 @@ export const inr = (n: number) => {
   return `${v < 0 ? '−' : ''}₹${s}`;
 };
 
-const istDate = (iso: string, withTime = true) =>
+export const istDate = (iso: string, withTime = true) =>
   new Date(iso).toLocaleString('en-IN', {
     timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric',
     ...(withTime ? { hour: 'numeric', minute: '2-digit' } : {}),
   });
 const dayMonth = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
 
-interface Shop {
+export interface Shop {
   name: string;
   nameLocal?: string;
   address?: string;
@@ -197,11 +218,11 @@ export async function loadShop(storeId: string, snapshot?: string | null): Promi
   };
 }
 
-function labeler(lang: Shop['layout']['lang']) {
+export function labeler(lang: Shop['layout']['lang']) {
   return (k: LabelKey) => (lang === 'both' ? `${LABELS.en[k]} / ${LABELS.hi[k]}` : LABELS[lang][k]);
 }
 
-async function payBlock(shop: Shop, due: number, note: string, L: (k: LabelKey) => string) {
+export async function payBlock(shop: Shop, due: number, note: string, L: (k: LabelKey) => string) {
   if (!shop.upiId || due <= 0) return shop.upiId ? `<p class="muted">UPI: ${esc(shop.upiId)}</p>` : '';
   const upi = `upi://pay?pa=${encodeURIComponent(shop.upiId)}&pn=${encodeURIComponent(shop.upiName || shop.name)}&am=${due.toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}`;
   const qr = shop.layout.showQr ? await QRCode.toString(upi, { type: 'svg', margin: 0 }) : '';
@@ -212,7 +233,7 @@ async function payBlock(shop: Shop, due: number, note: string, L: (k: LabelKey) 
   </div>`;
 }
 
-function page(shop: Shop, title: string, body: string, L: (k: LabelKey) => string) {
+export function page(shop: Shop, title: string, body: string, L: (k: LabelKey) => string) {
   const width = shop.layout.paper === '58' ? '48mm' : shop.layout.paper === '80' ? '72mm' : '720px';
   const roll = shop.layout.paper !== 'phone';
   const logo = shop.layout.showLogo

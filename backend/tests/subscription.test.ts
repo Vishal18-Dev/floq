@@ -209,6 +209,7 @@ describe('Standard features on Basic', () => {
 
   it('keeps the value of the days left when the plan changes', async () => {
     const { storeId, token } = await newStore(app);
+    await auth(app, 'get', '/api/subscription', token, storeId); // starts the trial that ends next
     await endTrial(storeId);
     expect((await buy(token, storeId, 'basic', 'annual')).daysLeft).toBe(365);
     // 365 Basic days at 99 are worth 145 Standard days at 249, plus the 30 just paid for.

@@ -104,6 +104,7 @@ export const CreateOrderSchema = z.object({
   // Retail counter bill / shop order extras.
   isWholesale: z.boolean().optional(),
   creditCustomerId: str().optional().nullable(),
+  buyerId: str().optional().nullable(),
   cashTendered: z.number().nonnegative().optional(),
 });
 

@@ -12,6 +12,9 @@ export class AuditLogger {
     entityId: string;
     amount?: number;
     details?: any;
+    /** Inside a transaction, pass its client. A second connection from the pool can
+     *  never come free when every connection is held by a sale waiting for one. */
+    client?: { query: (sql: string, params: any[]) => Promise<unknown> };
   }): Promise<AuditLog> {
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
@@ -19,7 +22,7 @@ export class AuditLogger {
     const actorRole = params.actorRole || 'STAFF';
     const metadataJson = params.details ? JSON.stringify(params.details) : undefined;
 
-    await query(
+    await (params.client ?? { query }).query(
       `INSERT INTO audit_logs (id, actor_id, store_id, action, entity_type, entity_id, amount, metadata_json, created_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
       [

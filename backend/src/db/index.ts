@@ -61,6 +61,9 @@ export async function execute(sql: string, params: any[] = []): Promise<number> 
   return res.rowCount || 0;
 }
 
+/** "$2, $3, $4" for an IN list. (pg-mem finds nothing for `id = ANY(array)` on a primary key.) */
+export const placeholders = (count: number, from: number): string => Array.from({ length: count }, (_, i) => `$${from + i}`).join(', ');
+
 export async function transaction<T>(callback: (client: PoolClient | any) => Promise<T>): Promise<T> {
   const p = getPool();
   const client = await p.connect();
