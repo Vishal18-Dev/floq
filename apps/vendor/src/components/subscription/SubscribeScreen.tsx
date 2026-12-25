@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet, Linking, Alert } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet, Linking, Alert, AppState } from 'react-native';
 import { formatINR } from '@floq/utils';
 import { palette, fonts, borders, spacing } from '../../theme';
 import { api, BuyableTier, PlanOffer, SubscriptionStatus } from '../../services/api';
+import { useAuthStore } from '../../store/useAuthStore';
 import { useT } from '../../i18n';
 import { Kicker, PrimaryBar } from '../common/ui';
 import { UpiQr, buildUpiUri } from '../sell/UpiQr';
@@ -91,6 +92,51 @@ export function SubscribeScreen({
     }
   };
 
+  // Automatic renewal is the owner's to turn on: it takes money from their account.
+  const isOwner = useAuthStore((s) => s.session?.role) === 'OWNER';
+  const auto = subscription.autopay;
+  const [approving, setApproving] = useState(false);
+  const openAutopay = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const { link } = await api.startAutopay(plan, subscription.plans ? (chosen.tier as BuyableTier) : undefined);
+      setApproving(true);
+      await Linking.openURL(link);
+    } catch (e: any) {
+      Alert.alert('Could not open automatic renewal', e?.message || 'Try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const stopAutopay = () =>
+    Alert.alert('Turn off automatic renewal?', 'You keep the days you have paid for. After that, you pay by hand to keep selling.', [
+      { text: 'Keep it on', style: 'cancel' },
+      {
+        text: 'Turn off',
+        style: 'destructive',
+        onPress: async () => {
+          setBusy(true);
+          try {
+            await api.stopAutopay();
+            onSubmitted();
+          } catch (e: any) {
+            Alert.alert('Could not turn it off', e?.message || 'Try again.');
+          } finally {
+            setBusy(false);
+          }
+        },
+      },
+    ]);
+
+  // Back from Razorpay's page: ask the server until it has heard about the approval.
+  useEffect(() => {
+    if (!approving || auto?.on) return;
+    const id = setInterval(onSubmitted, 10000);
+    const back = AppState.addEventListener('change', (state) => { if (state === 'active') onSubmitted(); });
+    return () => { clearInterval(id); back.remove(); };
+  }, [approving, auto?.on, onSubmitted]);
+
   // While awaiting manual activation, quietly poll so the screen flips to
   // "active" on its own — no restart, no manual refresh.
   useEffect(() => {
@@ -131,6 +177,38 @@ export function SubscribeScreen({
       </View>
     );
   }
+
+  // Renewing by itself: nothing to pay here, and paying by hand would charge twice.
+  if (auto?.on) {
+    const name = auto.tier === 'early' ? 'your plan' : plans.find((p) => p.tier === auto.tier)?.name || 'your plan';
+    return (
+      <View style={styles.pendingWrap}>
+        <Text style={styles.pendingTick}>✓</Text>
+        <Text style={styles.pendingTitle}>Your plan renews by itself</Text>
+        <Text style={styles.pendingSub}>
+          {formatINR(auto.amount || 0)} for {name} is paid from your UPI account every {auto.plan === 'annual' ? 'year' : 'month'}. Your UPI app tells you before each payment.
+        </Text>
+        {subscription.status === 'trial' && subscription.daysLeft > 0 ? (
+          <Text style={styles.pendingSub}>The first payment is after your free trial ends.</Text>
+        ) : null}
+        {auto.problem === 'RETRYING' ? (
+          <Text style={[styles.pendingSub, styles.warn]}>The last payment did not go through. Keep {formatINR(auto.amount || 0)} in your bank account and it will be tried again. You can keep selling meanwhile.</Text>
+        ) : null}
+        {onClose ? (
+          <TouchableOpacity style={[styles.refreshBtn, styles.refreshBtnActive]} onPress={onClose}>
+            <Text style={[styles.refreshText, styles.refreshTextActive]}>DONE</Text>
+          </TouchableOpacity>
+        ) : null}
+        {isOwner ? (
+          <TouchableOpacity style={styles.offBtn} onPress={stopAutopay} disabled={busy}>
+            <Text style={styles.offText}>{busy ? 'Turning off…' : 'Turn off or change plan'}</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
+    );
+  }
+
+  const offerAuto = Boolean(auto?.available) && isOwner && subscription.plan !== 'exempt';
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={{ paddingBottom: 40 }}>
@@ -195,10 +273,26 @@ export function SubscribeScreen({
         </Text>
       ) : null}
 
+      {offerAuto ? (
+        <View style={styles.autoBlock}>
+          {auto?.problem === 'FAILED' ? (
+            <Text style={[styles.autoText, styles.warn]}>Your automatic payment did not go through. Turn it on again, or pay once below.</Text>
+          ) : null}
+          <TouchableOpacity style={[styles.payBtn, { margin: 0 }]} onPress={openAutopay} activeOpacity={0.85} disabled={busy}>
+            <Text style={styles.payBtnText}>{busy ? 'OPENING…' : 'PAY AUTOMATICALLY BY UPI'}</Text>
+            <Text style={styles.payBtnSub}>{formatINR(amount)} every {plan === 'annual' ? 'year' : 'month'} · turn off any time</Text>
+          </TouchableOpacity>
+          <Text style={styles.autoText}>
+            {approving ? 'Waiting for your approval in the UPI app. This updates on its own.' : 'Approve once in your UPI app. Your plan then renews by itself.'}
+          </Text>
+          <Text style={styles.scanLabel}>OR PAY ONCE</Text>
+        </View>
+      ) : null}
+
       {/* Pay via a UPI app on this phone */}
-      <TouchableOpacity style={styles.payBtn} onPress={openUpiApp} activeOpacity={0.85} disabled={!subscription.collectionUpiId}>
-        <Text style={styles.payBtnText}>PAY {formatINR(amount)} VIA UPI APP</Text>
-        <Text style={styles.payBtnSub}>GPay · PhonePe · Paytm · any UPI app</Text>
+      <TouchableOpacity style={[styles.payBtn, offerAuto && styles.payOnce]} onPress={openUpiApp} activeOpacity={0.85} disabled={!subscription.collectionUpiId}>
+        <Text style={[styles.payBtnText, offerAuto && styles.payOnceText]}>PAY {formatINR(amount)} VIA UPI APP</Text>
+        <Text style={[styles.payBtnSub, offerAuto && styles.payOnceText]}>GPay · PhonePe · Paytm · any UPI app</Text>
       </TouchableOpacity>
 
       {/* Or scan from another phone */}
@@ -228,7 +322,7 @@ export function SubscribeScreen({
         Pay the exact amount, then tap “{bi('iHavePaid').primary}”. We verify manually and activate your account, usually within a few hours.
       </Text>
       <Text style={styles.note}>
-        No auto-renewal: floq never charges you on its own. When your plan or free trial ends, new sales pause until you pay again. Nothing to cancel.
+        {offerAuto ? 'If you pay once, floq never charges you on its own.' : 'No auto-renewal: floq never charges you on its own.'} When your plan or free trial ends, new sales pause until you pay again. Nothing to cancel.
       </Text>
     </ScrollView>
   );
@@ -264,8 +358,15 @@ const styles = StyleSheet.create({
   onDarkMuted: { color: palette.onDarkMuted },
   kept: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 21, color: palette.ink, paddingHorizontal: 16 },
   payBtn: { margin: 16, backgroundColor: palette.accent, paddingVertical: 18, alignItems: 'center' },
+  payOnce: { backgroundColor: palette.bg, borderWidth: borders.rule, borderColor: palette.ink },
+  payOnceText: { color: palette.ink },
   payBtnText: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 18, letterSpacing: 0.3, color: palette.onAccent },
   payBtnSub: { fontFamily: fonts.body, fontSize: 12, color: palette.onAccent, opacity: 0.85, marginTop: 3 },
+  autoBlock: { paddingHorizontal: 16, paddingTop: 16, gap: 12 },
+  autoText: { fontFamily: fonts.body, fontSize: 15, lineHeight: 21, color: palette.ink },
+  warn: { fontFamily: fonts.semibold, color: palette.accentRamp[600] },
+  offBtn: { marginTop: 14, minHeight: 48, justifyContent: 'center', paddingHorizontal: 20 },
+  offText: { fontFamily: fonts.semibold, fontSize: 15, color: palette.neutral[700], textDecorationLine: 'underline' },
   qrBlock: { alignItems: 'center', paddingVertical: 14 },
   scanLabel: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 12, letterSpacing: 1, color: palette.neutral[700] },
   payee: { fontFamily: fonts.semibold, fontSize: 14, color: palette.ink, marginTop: 4 },

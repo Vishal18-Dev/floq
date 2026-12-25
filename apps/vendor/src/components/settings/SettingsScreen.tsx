@@ -39,7 +39,7 @@ function subDetail(s: SubscriptionStatus): string {
     const d = new Date(s.currentPeriodEnd);
     const date = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
     const name = s.tier === 'early' ? '' : s.plans?.find((p) => p.tier === s.tier)?.name;
-    return `${name ? `${name} · ` : ''}${s.plan === 'annual' ? 'Yearly' : 'Monthly'} · ends ${date}`;
+    return `${name ? `${name} · ` : ''}${s.plan === 'annual' ? 'Yearly' : 'Monthly'} · ${s.autopay?.on ? 'renews by itself' : `ends ${date}`}`;
   }
   return 'Subscribe to keep making sales';
 }

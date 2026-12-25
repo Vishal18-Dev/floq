@@ -1,6 +1,7 @@
 import { businessDate, businessDayRange, shiftDate } from '@floq/utils';
 import { query } from '../db';
 import { effective } from './subscriptionService';
+import { autoRenewingStores } from './autopay';
 
 const DAY = 86400000;
 const ENDING_DAYS = 3; // warn this long before a trial or plan ends
@@ -23,6 +24,7 @@ export interface DashboardShop {
   paid: boolean; // inside a period we received money for, not on free days or a beta pass
   endsAt: string | null;
   daysLeft: number;
+  autoRenews: boolean;
   lastOpenedAt: string | null;
   lastBillDate: string | null;
   billsThisWeek: number;
@@ -36,7 +38,7 @@ export async function getDashboard() {
   const weekStart = shiftDate(today, -6);
   const monthStart = businessDayRange(`${today.slice(0, 7)}-01`).start;
 
-  const [stores, subs, payments, users, bills] = await Promise.all([
+  const [stores, subs, payments, users, bills, autoRenewing] = await Promise.all([
     query('SELECT id, merchant_id, name, city, phone, created_at, is_test FROM stores ORDER BY created_at DESC'),
     query('SELECT * FROM subscriptions'),
     query('SELECT id, store_id, plan, tier, amount, upi_reference, status, submitted_at, verified_at, period_end FROM subscription_payments ORDER BY submitted_at ASC'),
@@ -47,6 +49,7 @@ export async function getDashboard() {
        FROM orders WHERE status <> 'CANCELLED' GROUP BY store_id`,
       [weekStart]
     ),
+    autoRenewingStores(),
   ]);
 
   const subOf = new Map(subs.map((s) => [s.store_id, s]));
@@ -54,7 +57,7 @@ export async function getDashboard() {
 
   const shops: DashboardShop[] = stores.map((s) => {
     const sub = subOf.get(s.id);
-    const eff = sub ? effective(sub) : null;
+    const eff = sub ? effective(sub, autoRenewing.has(s.id)) : null;
     const people = users.filter((u) => u.merchant_id === s.merchant_id);
     const opened = people.map((u) => u.last_active_at).filter(Boolean).sort();
     const bill = billsOf.get(s.id);
@@ -71,6 +74,7 @@ export async function getDashboard() {
       paid: payments.some((p) => p.store_id === s.id && p.status === 'verified' && Date.parse(p.period_end) > Date.now()),
       endsAt: eff?.end || null,
       daysLeft: eff?.end ? Math.max(0, Math.ceil((Date.parse(eff.end) - Date.now()) / DAY)) : 0,
+      autoRenews: autoRenewing.has(s.id),
       lastOpenedAt: opened[opened.length - 1] || null,
       lastBillDate: bill?.last_date || null,
       billsThisWeek: Number(bill?.week || 0),
@@ -107,7 +111,7 @@ export async function getDashboard() {
     const hasPaid = mine.some((p) => p.status === 'pending'); // waiting on us, not on them
     if (!hasPaid && s.status === 'expired' && s.endsAt && daysSince(s.endsAt) < FOLLOW_UP_DAYS) {
       calls.push({ shopId: s.id, reason: 'ENDED', days: daysSince(s.endsAt) });
-    } else if (!hasPaid && (s.status === 'trial' || s.status === 'active') && s.daysLeft <= ENDING_DAYS) {
+    } else if (!hasPaid && !s.autoRenews && (s.status === 'trial' || s.status === 'active') && s.daysLeft <= ENDING_DAYS) {
       calls.push({ shopId: s.id, reason: 'ENDING', days: s.daysLeft });
     } else if (!s.lastBillDate) {
       const age = s.joinedAt ? daysSince(s.joinedAt) : 0;

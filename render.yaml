@@ -31,6 +31,12 @@ services:
         value: "*"                    # tighten to your web origins if/when you add a web client
       - key: SUB_COLLECTION_UPI_ID
         sync: false                   # SET THIS YOURSELF: floq's business VPA for subscription payments
+      - key: RAZORPAY_KEY_ID
+        sync: false                   # SET THIS YOURSELF: Razorpay live key, for automatic renewals
+      - key: RAZORPAY_KEY_SECRET
+        sync: false                   # SET THIS YOURSELF: Razorpay live key secret
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false                   # SET THIS YOURSELF: the secret typed when adding the webhook in Razorpay
       - key: ADMIN_GOOGLE_CLIENT_ID
         sync: false                   # SET THIS YOURSELF: Google sign-in for /admin (see apps/admin/README.md)
       - key: ADMIN_EMAILS

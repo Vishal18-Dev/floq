@@ -22,6 +22,7 @@ export async function seedDatabase(force: boolean = false): Promise<void> {
     const tables = [
       'audit_logs',
       'subscription_payments',
+      'autopay_mandates',
       'subscriptions',
       'bill_contacts',
       'estimates',

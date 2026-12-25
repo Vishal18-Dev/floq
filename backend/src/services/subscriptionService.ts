@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { query, queryOne, execute, transaction } from '../db';
 import { config } from '../config';
+import { autopay } from './autopay';
 import { Business, PlanOffer, Tier, carryOver, plansFor, priceOf } from './plans';
 
 export type Plan = 'monthly' | 'annual';
@@ -22,9 +23,14 @@ export interface SubStatus {
   prices: { monthly: number; annual: number };
   collectionUpiId: string;
   collectionUpiName: string;
+  autopay: Awaited<ReturnType<typeof autopay.status>>;
 }
 
 const DAY = 86400000;
+/** Razorpay may debit a day late and retries a failed debit for three more days.
+ *  A shop that renews by itself keeps selling meanwhile. */
+const AUTOPAY_GRACE = 5 * DAY;
+
 // ponytail: month=30d, year=365d. Calendar-exact periods not worth it for a
 // manual-UPI subscription; swap to date-fns addMonths if billing precision matters.
 
@@ -47,18 +53,35 @@ async function ensureRow(storeId: string): Promise<any> {
   return await queryOne('SELECT * FROM subscriptions WHERE store_id=$1', [storeId]);
 }
 
-async function storeOf(storeId: string): Promise<{ business: Business; early: boolean }> {
+/** Give a paid period on top of what the shop has left, and return its new end. */
+export async function addPeriod(client: any, storeId: string, plan: Plan, tier: string | null, { from = Date.now(), length = (plan === 'annual' ? 365 : 30) * DAY } = {}): Promise<string> {
+  // Locked, so two payments from one shop at once both count.
+  const sub = (await client.query('SELECT status, tier, trial_ends_at, current_period_end FROM subscriptions WHERE store_id=$1 FOR UPDATE', [storeId])).rows[0];
+  // Paid during the free trial: the plan starts when the trial ends, so no free day is lost.
+  const until = sub?.status === 'trial' ? sub.trial_ends_at : sub?.current_period_end;
+  const left = Math.max(0, (until ? new Date(until).getTime() : 0) - Date.now());
+  // Changing plan keeps the value of the days left, not the number of days.
+  const base = Math.max(Date.now() + carryOver(left, sub?.tier, tier), from);
+  const periodEnd = new Date(base + length).toISOString();
+  await client.query(
+    `UPDATE subscriptions SET plan=$1, tier=$2, status='active', current_period_end=$3, updated_at=$4 WHERE store_id=$5`,
+    [plan, tier, periodEnd, new Date().toISOString(), storeId]
+  );
+  return periodEnd;
+}
+
+export async function storeOf(storeId: string): Promise<{ business: Business; early: boolean }> {
   const row = await queryOne('SELECT mode, early_price FROM stores WHERE id=$1', [storeId]);
   return { business: row?.mode === 'RETAIL' ? 'RETAIL' : 'FOOD', early: Boolean(row?.early_price) };
 }
 /** Trials (also after paying for Basic, until the free days are over), early shops and free passes have everything. So does an ended trial: it can look, not sell. */
 const standardFor = (sub: any, early: boolean) =>
   early || sub?.tier !== 'basic' || (!!sub.trial_ends_at && Date.parse(sub.trial_ends_at) > Date.now());
-const defaultTier = (early: boolean): Tier => (early ? 'early' : 'basic');
+export const defaultTier = (early: boolean): Tier => (early ? 'early' : 'basic');
 
 /** Resolve the stored row to an effective status using the clock. */
-export function effective(row: any): { status: SubStatus['status']; end: string | null } {
-  const now = Date.now();
+export function effective(row: any, autoRenews = false): { status: SubStatus['status']; end: string | null } {
+  const now = Date.now() - (autoRenews ? AUTOPAY_GRACE : 0);
   if (row.status === 'active') {
     const end = row.current_period_end;
     return end && new Date(end).getTime() > now ? { status: 'active', end } : { status: 'expired', end };
@@ -72,8 +95,8 @@ export function effective(row: any): { status: SubStatus['status']; end: string 
 
 export const subscriptionService = {
   async getStatus(storeId: string): Promise<SubStatus> {
-    const [row, store] = await Promise.all([ensureRow(storeId), storeOf(storeId)]);
-    const eff = effective(row);
+    const [row, store, renewal] = await Promise.all([ensureRow(storeId), storeOf(storeId), autopay.status(storeId)]);
+    const eff = effective(row, renewal.on);
     const tier = defaultTier(store.early);
     return {
       status: eff.status,
@@ -89,12 +112,14 @@ export const subscriptionService = {
       prices: { monthly: priceOf(tier, 'monthly', store.early)!, annual: priceOf(tier, 'annual', store.early)! },
       collectionUpiId: config.subscription.collectionUpiId,
       collectionUpiName: config.subscription.collectionUpiName,
+      autopay: renewal,
     };
   },
 
   async canSell(storeId: string): Promise<boolean> {
     const row = await ensureRow(storeId);
-    return effective(row).status !== 'expired';
+    if (effective(row).status !== 'expired') return true;
+    return effective(row, (await autopay.status(storeId)).on).status !== 'expired';
   },
 
   /** Read as is: asking must not start a shop's free trial. */
@@ -140,18 +165,7 @@ export const subscriptionService = {
         [now, paymentId]
       );
       if (!claimed.rowCount) return { ok: true as const, alreadyVerified: true, storeId: pay.store_id as string };
-      // Locked, so two payments from one shop approved together both count.
-      const sub = (await client.query('SELECT status, tier, trial_ends_at, current_period_end FROM subscriptions WHERE store_id=$1 FOR UPDATE', [pay.store_id])).rows[0];
-      // Paid during the free trial: the plan starts when the trial ends, so no free day is lost.
-      const until = sub?.status === 'trial' ? sub.trial_ends_at : sub?.current_period_end;
-      const end = until ? new Date(until).getTime() : 0;
-      // Changing plan keeps the value of the days left, not the number of days.
-      const base = Date.now() + carryOver(Math.max(0, end - Date.now()), sub?.tier, pay.tier);
-      const periodEnd = new Date(base + (plan === 'annual' ? 365 * DAY : 30 * DAY)).toISOString();
-      await client.query(
-        `UPDATE subscriptions SET plan=$1, tier=$2, status='active', current_period_end=$3, updated_at=$4 WHERE store_id=$5`,
-        [plan, pay.tier || null, periodEnd, now, pay.store_id]
-      );
+      const periodEnd = await addPeriod(client, pay.store_id, plan, pay.tier || null);
       await client.query('UPDATE subscription_payments SET period_end=$1 WHERE id=$2', [periodEnd, paymentId]);
       return { ok: true as const, storeId: pay.store_id as string, plan, periodEnd };
     });
