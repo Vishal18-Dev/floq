@@ -141,6 +141,8 @@ describe('Standard features on Basic', () => {
     await request(app).post('/api/admin/verify-subscription').set('x-admin-key', ADMIN).send({ paymentId: body.payment.id });
     return (await auth(app, 'get', '/api/subscription', token, storeId)).body;
   };
+  const endTrial = (storeId: string) =>
+    execute('UPDATE subscriptions SET trial_ends_at = $1 WHERE store_id = $2', [new Date(Date.now() - 86400000).toISOString(), storeId]);
   /** What each locked door answers: month, QR ordering, autopilot, a statement, an invite after the first. */
   const doors = async (token: string, storeId: string) => {
     const patch = (body: object) => request(app).patch('/api/stores/settings').set('Authorization', `Bearer ${token}`).set('x-store-id', storeId).send(body);
@@ -163,7 +165,10 @@ describe('Standard features on Basic', () => {
     expect(await doors(token, storeId)).toEqual(OPEN);
     await execute('DELETE FROM staff_invites WHERE store_id = $1', [storeId]);
 
-    expect((await buy(token, storeId, 'basic')).hasStandard).toBe(false);
+    // Paid for Basic early: the free days that are left still have everything.
+    expect((await buy(token, storeId, 'basic')).hasStandard).toBe(true);
+    await endTrial(storeId);
+    expect((await auth(app, 'get', '/api/subscription', token, storeId)).body.hasStandard).toBe(false);
     expect(await doors(token, storeId)).toEqual([402, 402, 402, 402, 402]);
     const productId = (await auth(app, 'get', '/api/products', token, storeId)).body.products[0].id;
     const sell = (isWholesale: boolean) =>
@@ -184,6 +189,7 @@ describe('Standard features on Basic', () => {
     const state = async () => (await request(app).get(`/api/public/stores/${slug}`)).body.qr.state;
     expect(await state()).toBe('OPEN');
     await buy(token, storeId, 'basic');
+    await endTrial(storeId);
     expect(await state()).toBe('OFF');
     await buy(token, storeId, 'standard');
     expect(await state()).toBe('OPEN');
@@ -192,6 +198,7 @@ describe('Standard features on Basic', () => {
   it('never locks a shop from before the plans', async () => {
     const { storeId, token } = await newStore(app);
     await execute('UPDATE stores SET early_price = true WHERE id = $1', [storeId]);
+    await endTrial(storeId);
     expect((await buy(token, storeId, 'early')).hasStandard).toBe(true);
     expect((await buy(token, storeId, 'basic')).hasStandard).toBe(true);
     expect(await doors(token, storeId)).toEqual(OPEN);

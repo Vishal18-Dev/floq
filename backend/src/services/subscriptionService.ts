@@ -51,8 +51,9 @@ async function storeOf(storeId: string): Promise<{ business: Business; early: bo
   const row = await queryOne('SELECT mode, early_price FROM stores WHERE id=$1', [storeId]);
   return { business: row?.mode === 'RETAIL' ? 'RETAIL' : 'FOOD', early: Boolean(row?.early_price) };
 }
-/** Trials, early shops and free passes have everything. So does an ended trial: it can look, not sell. */
-const standardFor = (sub: any, early: boolean) => early || sub?.tier !== 'basic';
+/** Trials (also after paying for Basic, until the free days are over), early shops and free passes have everything. So does an ended trial: it can look, not sell. */
+const standardFor = (sub: any, early: boolean) =>
+  early || sub?.tier !== 'basic' || (!!sub.trial_ends_at && Date.parse(sub.trial_ends_at) > Date.now());
 const defaultTier = (early: boolean): Tier => (early ? 'early' : 'basic');
 
 /** Resolve the stored row to an effective status using the clock. */
@@ -98,7 +99,7 @@ export const subscriptionService = {
 
   /** Read as is: asking must not start a shop's free trial. */
   async hasStandard(storeId: string): Promise<boolean> {
-    const [sub, store] = await Promise.all([queryOne('SELECT tier FROM subscriptions WHERE store_id=$1', [storeId]), storeOf(storeId)]);
+    const [sub, store] = await Promise.all([queryOne('SELECT tier, trial_ends_at FROM subscriptions WHERE store_id=$1', [storeId]), storeOf(storeId)]);
     return standardFor(sub, store.early);
   },
 
