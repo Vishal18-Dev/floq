@@ -1,4 +1,5 @@
 import { Router, Response } from 'express';
+import { checkStandard } from '../middleware/plan';
 import { AuthenticatedRequest, requireRole } from '../middleware/auth';
 import { query, queryOne, transaction } from '../../db';
 import { UpdateStoreSettingsSchema, UpdateStoreProfileSchema, StoreSeedSchema } from '@floq/validation';
@@ -112,6 +113,8 @@ router.patch('/settings', requireRole('OWNER', 'MANAGER'), async (req: Authentic
       res.status(403).json({ error: 'FORBIDDEN_ROLE', message: 'Only the owner can change the UPI details' });
       return;
     }
+    if (data.qrEnabled) await checkStandard(req.storeId!, 'QR ordering');
+    if (data.kitchenAuto) await checkStandard(req.storeId!, 'Kitchen autopilot');
 
     const fields: string[] = [];
     const values: any[] = [];

@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth';
 import { orderEngine } from '../../services/orderEngine';
+import { checkStandard } from '../middleware/plan';
 import { subscriptionService } from '../../services/subscriptionService';
 import { CreateOrderSchema, UpdateOrderStatusSchema } from '@floq/validation';
 import { z } from 'zod';
@@ -58,6 +59,7 @@ router.post('/', async (req: AuthenticatedRequest, res: Response, next) => {
       res.status(403).json({ error: 'FORBIDDEN_ROLE', message: 'Ask the owner or a manager to give credit or make shop orders' });
       return;
     }
+    if (input.isWholesale) await checkStandard(req.storeId!, 'Selling by the case to other shops');
 
     const order = await orderEngine.createOrder({
       id: input.id,
