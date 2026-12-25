@@ -401,6 +401,7 @@ export class OrderEngine {
 
       // 10. Log Audit Trail
       await auditLogger.log({
+        client,
         actorId: params.actorId || 'CUSTOMER',
         actorRole: params.source === 'STAFF_POS' ? 'STAFF' : undefined,
         storeId: params.storeId,
