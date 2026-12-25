@@ -114,10 +114,10 @@ describe('Bills — numbering, shared pages, payments, estimates, statements', (
     const buttons = (html: string) => html.match(/href="upi:[^"]*"/g) || [];
     await sale({ paymentMethod: 'CREDIT', creditCustomerId: 'ncust_4', items: [{ packId: 'nprod_vco_0', sellUnit: 'UNIT', quantity: 1 }] });
     await request(app).patch('/api/stores/settings').set(headers).send({ upiId: 'nila@upi' });
-    const { path } = (await request(app).post('/api/bills/statements').set(headers).send({ customerId: 'ncust_4', period: 'unpaid' })).body;
+    const { path } = (await request(app).post('/api/bills/pay-links').set(headers).send({ customerId: 'ncust_4' })).body;
 
     const first = (await request(app).get(path)).text;
-    expect(buttons(first)).toHaveLength(2); // above the bills and below them
+    expect(buttons(first)).toHaveLength(1);
     for (const b of buttons(first)) {
       expect(b).toContain('pa=nila%40upi');
       expect(b).toContain(`am=${(await owes()).toFixed(2)}`);

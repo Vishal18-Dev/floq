@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet, Linking, Alert } from 'react-native';
 import { formatINR } from '@floq/utils';
 import { palette, fonts, borders, spacing } from '../../theme';
-import { api, SubscriptionStatus } from '../../services/api';
+import { api, BuyableTier, PlanOffer, SubscriptionStatus } from '../../services/api';
 import { useT } from '../../i18n';
 import { Kicker, PrimaryBar } from '../common/ui';
 import { UpiQr, buildUpiUri } from '../sell/UpiQr';
@@ -23,12 +23,15 @@ export function SubscriptionInactive() {
 
 export function SubscribeScreen({
   subscription,
+  pick,
   pending,
   onPendingChange,
   onSubmitted,
   onClose,
 }: {
   subscription: SubscriptionStatus;
+  /** The plan to start on, when a locked feature opened this screen. */
+  pick?: PlanOffer['tier'];
   /** A payment was sent from this phone and is waiting to be confirmed. Kept by
    *  the app, so closing and reopening this screen doesn't ask to pay again. */
   pending: boolean;
@@ -38,12 +41,22 @@ export function SubscribeScreen({
 }) {
   const { t, bi } = useT();
   const [plan, setPlan] = useState<Plan>('monthly');
+  // A server older than this app sends no plans: show its one price.
+  const plans: PlanOffer[] = subscription.plans || [{ tier: 'early', name: 'floq', promise: 'Everything in the app', prices: subscription.prices, features: [] }];
+  const buyable = plans.filter((p) => p.prices);
+  const [picked, setPicked] = useState<PlanOffer['tier'] | null>(pick || null);
+  const chosen = buyable.find((p) => p.tier === (picked || subscription.tier)) || buyable[0];
   const [ref, setRef] = useState('');
   const [busy, setBusy] = useState(false);
 
   const [checked, setChecked] = useState<string | null>(null);
 
-  const amount = plan === 'annual' ? subscription.prices.annual : subscription.prices.monthly;
+  const amount = chosen.prices![plan];
+  // Changing plan mid-way: the server keeps the value of the days left (carryOver).
+  const mine = subscription.status === 'active' ? buyable.find((p) => p.tier === subscription.tier && p.tier !== 'early') : undefined;
+  const kept = mine && mine.tier !== chosen.tier && chosen.tier !== 'early'
+    ? Math.floor((subscription.daysLeft * mine.prices!.monthly) / chosen.prices!.monthly) : null;
+  const note = `floq ${chosen.tier === 'early' ? '' : `${chosen.name} `}${plan}`;
 
   const headline =
     subscription.status === 'expired'
@@ -56,7 +69,7 @@ export function SubscribeScreen({
   // you can't scan a QR on the same phone that's showing it.
   const openUpiApp = async () => {
     if (!subscription.collectionUpiId) return;
-    const uri = buildUpiUri({ upiId: subscription.collectionUpiId, name: subscription.collectionUpiName || "floq", amount, note: `floq ${plan}` });
+    const uri = buildUpiUri({ upiId: subscription.collectionUpiId, name: subscription.collectionUpiName || "floq", amount, note });
     try {
       await Linking.openURL(uri);
     } catch {
@@ -68,7 +81,7 @@ export function SubscribeScreen({
     if (busy) return;
     setBusy(true);
     try {
-      await api.submitSubscriptionPayment(plan, ref.trim() || undefined);
+      await api.submitSubscriptionPayment(plan, ref.trim() || undefined, subscription.plans ? (chosen.tier as BuyableTier) : undefined);
       onPendingChange(true);
       onSubmitted();
     } catch (e: any) {
@@ -127,24 +140,60 @@ export function SubscribeScreen({
         <Text style={styles.headline}>{headline}</Text>
       </View>
 
-      {/* Plan toggle */}
-      <View style={styles.plans}>
-        {(['monthly', 'annual'] as Plan[]).map((p) => {
-          const active = plan === p;
-          const price = p === 'annual' ? subscription.prices.annual : subscription.prices.monthly;
+      <View style={styles.choose}>
+        {subscription.plans ? (
+          <Text style={styles.forWho}>{subscription.business === 'RETAIL' ? 'Plans for shops and distributors' : 'Plans for food businesses'}</Text>
+        ) : null}
+        <View style={styles.seg}>
+          {(['monthly', 'annual'] as Plan[]).map((p) => (
+            <TouchableOpacity key={p} style={[styles.segBtn, plan === p && styles.segOn]} onPress={() => setPlan(p)} accessibilityRole="button" accessibilityState={{ selected: plan === p }}>
+              <Text style={[styles.segText, plan === p && styles.segTextOn]}>{p === 'annual' ? bi('annualPlan').primary : bi('monthlyPlan').primary}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {plans.map((p) => {
+          const on = p.tier === chosen.tier;
+          const saved = p.prices ? p.prices.monthly * 12 - p.prices.annual : 0;
           return (
-            <TouchableOpacity key={p} style={[styles.plan, active && styles.planActive]} onPress={() => setPlan(p)} activeOpacity={0.8}>
-              <Text style={[styles.planName, active && styles.planTextActive]}>
-                {p === 'annual' ? bi('annualPlan').primary : bi('monthlyPlan').primary}
-              </Text>
-              <Text style={[styles.planPrice, active && styles.planTextActive]}>{formatINR(price)}</Text>
-              <Text style={[styles.planUnit, active && styles.planTextActive]}>
-                {p === 'annual' ? t('perYear') : t('perMonth')}
-              </Text>
+            <TouchableOpacity
+              key={p.tier}
+              style={[styles.plan, on && styles.planOn]}
+              onPress={() => setPicked(p.tier)}
+              disabled={!p.prices}
+              activeOpacity={0.85}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: on, disabled: !p.prices }}
+            >
+              <View style={styles.planTop}>
+                <Text style={[styles.planName, on && styles.onDark]}>{p.name}</Text>
+                {!p.prices ? <Text style={styles.soon}>Coming soon</Text> : on ? <Text style={styles.picked}>Picked</Text> : null}
+              </View>
+              <Text style={[styles.planPromise, on && styles.onDarkMuted]}>{p.promise}</Text>
+              {p.prices ? (
+                <View style={styles.priceRow}>
+                  <Text style={[styles.planPrice, on && styles.onDark]}>{formatINR(p.prices[plan])}</Text>
+                  <Text style={[styles.planUnit, on && styles.onDarkMuted]}>
+                    {plan === 'annual' ? t('perYear') : t('perMonth')}{plan === 'annual' && saved > 0 ? ` · save ${formatINR(saved)}` : ''}
+                  </Text>
+                </View>
+              ) : null}
+              {p.features.map((f) => (
+                <View key={f} style={styles.feature}>
+                  <Text style={[styles.tick, on && styles.tickOn]}>✓</Text>
+                  <Text style={[styles.featureText, on && styles.onDark]}>{f}</Text>
+                </View>
+              ))}
             </TouchableOpacity>
           );
         })}
       </View>
+
+      {kept !== null ? (
+        <Text style={styles.kept}>
+          Your {subscription.daysLeft} {subscription.daysLeft === 1 ? 'day' : 'days'} left on {mine!.name} count as {kept} {kept === 1 ? 'day' : 'days'} of {chosen.name}. We add them to your new plan.
+        </Text>
+      ) : null}
 
       {/* Pay via a UPI app on this phone */}
       <TouchableOpacity style={styles.payBtn} onPress={openUpiApp} activeOpacity={0.85} disabled={!subscription.collectionUpiId}>
@@ -156,7 +205,7 @@ export function SubscribeScreen({
       <View style={styles.qrBlock}>
         <Text style={styles.scanLabel}>OR SCAN FROM ANOTHER PHONE</Text>
         <View style={{ marginVertical: spacing.md }}>
-          <UpiQr upiId={subscription.collectionUpiId} name={subscription.collectionUpiName} amount={amount} note={`floq ${plan}`} />
+          <UpiQr upiId={subscription.collectionUpiId} name={subscription.collectionUpiName} amount={amount} note={note} />
         </View>
         <Text style={styles.payee}>{subscription.collectionUpiId || '—'}</Text>
       </View>
@@ -190,13 +239,30 @@ const styles = StyleSheet.create({
   head: { padding: 16, borderBottomWidth: borders.rule, borderBottomColor: palette.divider },
   back: { fontFamily: fonts.semibold, fontSize: 14, color: palette.neutral[700], marginBottom: 10 },
   headline: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 24, letterSpacing: -0.6, color: palette.ink, marginTop: 6 },
-  plans: { flexDirection: 'row', gap: borders.rule, backgroundColor: palette.divider, borderBottomWidth: borders.rule, borderBottomColor: palette.divider },
-  plan: { borderRadius: 14, flex: 1, backgroundColor: palette.bg, paddingVertical: 20, alignItems: 'center' },
-  planActive: { backgroundColor: palette.ink },
-  planName: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 13, letterSpacing: 1, color: palette.ink },
-  planPrice: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 34, letterSpacing: -1, color: palette.ink, marginTop: 6 },
-  planUnit: { fontFamily: fonts.body, fontSize: 12, color: palette.neutral[600] },
-  planTextActive: { color: palette.onAccent },
+  choose: { padding: 16, gap: 12 },
+  forWho: { fontFamily: fonts.semibold, fontSize: 18, color: palette.ink },
+  seg: { borderRadius: 8, flexDirection: 'row', padding: 4, gap: 4, backgroundColor: palette.surface },
+  segBtn: { borderRadius: 8, flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  segOn: { backgroundColor: palette.card },
+  segText: { fontFamily: fonts.body, fontSize: 16, color: palette.ink },
+  segTextOn: { fontFamily: fonts.heading, fontWeight: '800' },
+  plan: { borderRadius: 14, backgroundColor: palette.card, padding: 16, gap: 6 },
+  planOn: { backgroundColor: palette.ink },
+  planTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  planName: { flexShrink: 1, fontFamily: fonts.heading, fontWeight: '800', fontSize: 20, color: palette.ink },
+  planPromise: { fontFamily: fonts.body, fontSize: 15, color: palette.neutral[600] },
+  priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6, marginBottom: 4 },
+  planPrice: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 34, letterSpacing: -1, color: palette.ink },
+  planUnit: { fontFamily: fonts.body, fontSize: 15, color: palette.neutral[600] },
+  picked: { borderRadius: 8, overflow: 'hidden', paddingHorizontal: 10, paddingVertical: 3, backgroundColor: palette.highlight, color: palette.onHighlight, fontFamily: fonts.semibold, fontSize: 13 },
+  soon: { borderRadius: 8, overflow: 'hidden', paddingHorizontal: 10, paddingVertical: 3, backgroundColor: palette.surface, color: palette.ink, fontFamily: fonts.semibold, fontSize: 13 },
+  feature: { flexDirection: 'row', gap: 8 },
+  tick: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 21, color: palette.success },
+  tickOn: { color: palette.highlight },
+  featureText: { flex: 1, fontFamily: fonts.body, fontSize: 15, lineHeight: 21, color: palette.ink },
+  onDark: { color: palette.bg },
+  onDarkMuted: { color: palette.onDarkMuted },
+  kept: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 21, color: palette.ink, paddingHorizontal: 16 },
   payBtn: { margin: 16, backgroundColor: palette.accent, paddingVertical: 18, alignItems: 'center' },
   payBtnText: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 18, letterSpacing: 0.3, color: palette.onAccent },
   payBtnSub: { fontFamily: fonts.body, fontSize: 12, color: palette.onAccent, opacity: 0.85, marginTop: 3 },

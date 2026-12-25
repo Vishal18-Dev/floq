@@ -84,6 +84,16 @@ export interface StaffInviteDTO {
   expiresAt: string;
 }
 
+export type BuyableTier = 'basic' | 'standard' | 'early';
+export interface PlanOffer {
+  tier: BuyableTier | 'premium';
+  name: string;
+  promise: string;
+  /** Absent on a plan that can't be bought yet. */
+  prices?: { monthly: number; annual: number };
+  features: string[];
+}
+
 export interface SubscriptionStatus {
   status: 'trial' | 'active' | 'expired';
   plan: string | null;
@@ -92,6 +102,13 @@ export interface SubscriptionStatus {
   daysLeft: number;
   canSell: boolean;
   prices: { monthly: number; annual: number };
+  /** Which plan the shop pays for; null before plans, or on a trial. */
+  tier?: string | null;
+  /** False only for a new shop on Basic. Absent from an older server. */
+  hasStandard?: boolean;
+  /** Plans for this shop's business type. Absent from a server older than this app. */
+  business?: 'FOOD' | 'RETAIL';
+  plans?: PlanOffer[];
   collectionUpiId: string;
   collectionUpiName: string;
 }
@@ -604,6 +621,11 @@ class NativeApiClient {
     return this.request('/bills/statements', { method: 'POST', body: JSON.stringify({ customerId, period }) });
   }
 
+  /** The page a dues reminder links to: what the customer owes now, with a UPI pay button. */
+  public async payLink(customerId: string): Promise<{ path: string }> {
+    return this.request('/bills/pay-links', { method: 'POST', body: JSON.stringify({ customerId }) });
+  }
+
   public async setBillNumbering(next: number): Promise<{ nextNumber: number }> {
     return this.request('/bills/numbering', { method: 'PUT', body: JSON.stringify({ next }) });
   }
@@ -688,11 +710,12 @@ class NativeApiClient {
 
   public async submitSubscriptionPayment(
     plan: 'monthly' | 'annual',
-    upiReference?: string
+    upiReference?: string,
+    tier?: BuyableTier
   ): Promise<{ payment: { id: string; plan: string; amount: number; status: string }; message: string }> {
     return this.request('/subscription/submit', {
       method: 'POST',
-      body: JSON.stringify({ plan, upiReference }),
+      body: JSON.stringify({ plan, upiReference, tier }),
     });
   }
 

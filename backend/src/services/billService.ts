@@ -201,12 +201,9 @@ function labeler(lang: Shop['layout']['lang']) {
   return (k: LabelKey) => (lang === 'both' ? `${LABELS.en[k]} / ${LABELS.hi[k]}` : LABELS[lang][k]);
 }
 
-const upiHref = (shop: Shop, due: number, note: string) =>
-  `upi://pay?pa=${encodeURIComponent(shop.upiId!)}&pn=${encodeURIComponent(shop.upiName || shop.name)}&am=${due.toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}`;
-
 async function payBlock(shop: Shop, due: number, note: string, L: (k: LabelKey) => string) {
   if (!shop.upiId || due <= 0) return shop.upiId ? `<p class="muted">UPI: ${esc(shop.upiId)}</p>` : '';
-  const upi = upiHref(shop, due, note);
+  const upi = `upi://pay?pa=${encodeURIComponent(shop.upiId)}&pn=${encodeURIComponent(shop.upiName || shop.name)}&am=${due.toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}`;
   const qr = shop.layout.showQr ? await QRCode.toString(upi, { type: 'svg', margin: 0 }) : '';
   return `<div class="pay">
     ${qr ? `<div class="qr">${qr}</div>` : ''}
@@ -303,7 +300,8 @@ ${linesTable(lines, Number(e.total), L)}<p class="muted">${L('estNote')}</p>`;
   return page(shop, `${LABELS.en.estimate} E-${e.number}`, body, L);
 }
 
-/** Statement id = "<customerId>|<YYYY-MM>" for a month, or "<customerId>|unpaid". */
+/** Statement id = "<customerId>|<YYYY-MM>" for a month, "<customerId>|unpaid" for every
+ *  unpaid bill, or "<customerId>|pay" for the page a dues reminder links to. */
 export async function renderStatement(id: string): Promise<string | null> {
   const [customerId, period] = id.split('|');
   const cust = await queryOne('SELECT * FROM credit_customers WHERE id = $1', [customerId]);
@@ -317,6 +315,14 @@ export async function renderStatement(id: string): Promise<string | null> {
   let opening = 0;
   let heading = '';
   const toPay = Math.max(0, Number(cust.owes));
+
+  // Just the balance and how to pay it. Listing the bills is the account statement, a Standard feature.
+  if (period === 'pay') {
+    const body = `<p class="muted" style="margin-top:18px">${esc(cust.name)}</p>
+<p style="margin:0;font-size:30px;font-weight:800">${toPay > 0 ? `${L('due')} ${inr(toPay)}` : `<span class="chip ok">${L('paid')}</span>`}</p>
+${toPay > 0 ? await payBlock(shop, toPay, `Dues ${cust.name}`, L) : ''}`;
+    return page(shop, LABELS.en.due, body, L);
+  }
 
   if (period === 'unpaid') {
     const open = await query(
@@ -358,16 +364,11 @@ export async function renderStatement(id: string): Promise<string | null> {
     heading = new Date(`${from}T12:00:00+05:30`).toLocaleString('en-IN', { month: 'long', year: 'numeric' });
   }
 
-  const note = `Dues ${cust.name}`;
-  // Dues reminders link here, so the pay button also sits above a long list of bills.
-  const payNow = period === 'unpaid' && shop.upiId && toPay > 0
-    ? `<p class="noprint"><a class="btn" href="${esc(upiHref(shop, toPay, note))}">${L('pay')} ${inr(toPay)}</a></p>`
-    : '';
-  const body = `<h2>${L('statement')} · ${esc(heading)}</h2><p class="muted">${esc(cust.name)}${cust.phone ? ` · ${esc(cust.phone)}` : ''}</p>${payNow}
+  const body = `<h2>${L('statement')} · ${esc(heading)}</h2><p class="muted">${esc(cust.name)}${cust.phone ? ` · ${esc(cust.phone)}` : ''}</p>
 <table><thead><tr><th>${L('date')}</th><th>${L('what')}</th><th class="r">${L('bill')}</th><th class="r">${L('paid')}</th></tr></thead><tbody>
 ${opening ? `<tr><td></td><td>${L('opening')}</td><td class="r">${inr(opening)}</td><td></td></tr>` : ''}
 ${rows.map((r) => `<tr><td>${esc(r.date)}</td><td>${esc(r.what)}</td><td class="r">${r.charge != null ? inr(r.charge) : ''}</td><td class="r">${r.paid != null ? inr(r.paid) : ''}</td></tr>`).join('')}
 <tr class="tot"><td colspan="3">${L('due')}</td><td class="r">${inr(toPay)}</td></tr></tbody></table>
-${await payBlock(shop, toPay, note, L)}`;
+${await payBlock(shop, toPay, `Dues ${cust.name}`, L)}`;
   return page(shop, `${LABELS.en.statement} ${cust.name}`, body, L);
 }

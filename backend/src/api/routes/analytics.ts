@@ -1,6 +1,8 @@
 import { Router, Response } from 'express';
 import { z } from 'zod';
 import { AuthenticatedRequest, requireRole } from '../middleware/auth';
+import { requireStandard } from '../middleware/plan';
+import { subscriptionService } from '../../services/subscriptionService';
 import { analyticsService } from '../../services/analyticsService';
 import { addCashOut, closeDay, finishOpenTokens, getDayStatus, getHistory, removeCashOut, reopenDay } from '../../services/dayCloseService';
 import { getWeek } from '../../services/weekService';
@@ -46,7 +48,8 @@ const WeekQuery = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refin
 // GET /api/analytics/week?date= - the week holding that date (default: now).
 router.get('/week', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
-    res.json(await getWeek(req.storeId!, WeekQuery.parse(req.query).date));
+    const week = await getWeek(req.storeId!, WeekQuery.parse(req.query).date);
+    res.json((await subscriptionService.hasStandard(req.storeId!)) ? week : { ...week, returning: null });
   } catch (err) {
     next(err);
   }
@@ -55,7 +58,7 @@ router.get('/week', async (req: AuthenticatedRequest, res: Response, next) => {
 const MonthQuery = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional() });
 
 // GET /api/analytics/month?month=YYYY-MM - one month (default: now).
-router.get('/month', requireRole('OWNER', 'MANAGER'), async (req: AuthenticatedRequest, res: Response, next) => {
+router.get('/month', requireRole('OWNER', 'MANAGER'), requireStandard('The month view'), async (req: AuthenticatedRequest, res: Response, next) => {
   try {
     res.json(await getMonth(req.storeId!, MonthQuery.parse(req.query).month));
   } catch (err) {

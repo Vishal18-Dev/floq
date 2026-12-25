@@ -9,11 +9,13 @@ import { EmptyState, HeroCard } from '../common/ui';
 import { StatementSheet } from '../bills/BillsScreens';
 import { openWhatsApp } from '../bills/SendSheet';
 import { api } from '../../services/api';
+import { StandardOnly, useBasicOnly } from '../subscription/StandardOnly';
 import { useBack } from '../../hooks/useBack';
 import { useStoreStore } from '../../store/useStoreStore';
 
 export function DuesScreen({ customers, storeName, onOpenBills }: { customers: CreditCustomer[]; storeName: string; onOpenBills?: () => void }) {
   const { t } = useT();
+  const basicOnly = useBasicOnly();
   const [openId, setOpenId] = useState<string | null>(null);
   const [remind, setRemind] = useState<CreditCustomer | null>(null);
   const [adding, setAdding] = useState(false);
@@ -136,8 +138,21 @@ export function DuesScreen({ customers, storeName, onOpenBills }: { customers: C
       {addSheet}
       {paying ? <GotPaidSheet customer={paying} onClose={() => setPaying(null)} /> : null}
       {editing ? <AddCustomerSheet edit={editing} onClose={() => setEditing(null)} /> : null}
-      {statement ? <StatementSheet customer={statement} onClose={() => setStatement(null)} /> : null}
+      {statement ? (basicOnly ? <LockedStatement onClose={() => setStatement(null)} /> : <StatementSheet customer={statement} onClose={() => setStatement(null)} />) : null}
       {remind ? <RemindSheet customer={remind} storeName={storeName} onClose={() => setRemind(null)} /> : null}
+    </View>
+  );
+}
+
+function LockedStatement({ onClose }: { onClose: () => void }) {
+  useBack(onClose);
+  return (
+    <View style={styles.overlay}>
+      <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={onClose} accessibilityLabel="Close" />
+      <View style={styles.sheet}>
+        <View style={styles.sheetGrip} />
+        <StandardOnly title="Send an account statement" body="One page with every bill and payment, and what is left to pay. Reminders on WhatsApp still work on Basic." />
+      </View>
     </View>
   );
 }
@@ -260,15 +275,15 @@ export function AddCustomerSheet({ onClose, onAdded, edit, shop }: { onClose: ()
 }
 
 /** WhatsApp only makes web addresses tappable, not upi:// links, so the reminder
- *  carries the customer's "All unpaid" page. It opens on a Pay button with the
- *  shop's UPI ID and whatever is owed at that moment. */
+ *  carries a small web page: a Pay button with the shop's UPI ID and whatever
+ *  is owed at that moment. */
 function RemindSheet({ customer, storeName, onClose }: { customer: CreditCustomer; storeName: string; onClose: () => void }) {
   const upiId = useStoreStore((s) => s.settings?.upiId);
   // undefined while it loads, null if there is no link to add.
   const [link, setLink] = useState<string | null | undefined>(upiId ? undefined : null);
   const days = customerDays(customer);
   const due = `Hello ${customer.name}, ${INR(customer.owes)} is due to ${storeName}${days > 0 ? `, since ${days} ${days === 1 ? 'day' : 'days'}` : ''}.`;
-  const pay = link ? `\n\nSee your bills and pay by UPI here:\n${link}\n\n` : upiId ? ` You can pay by UPI to ${upiId}. ` : ' ';
+  const pay = link ? `\n\nPay by UPI here:\n${link}\n\n` : upiId ? ` You can pay by UPI to ${upiId}. ` : ' ';
   const message = `${due}${pay}Thank you.`;
   useBack(onClose);
 
@@ -278,7 +293,7 @@ function RemindSheet({ customer, storeName, onClose }: { customer: CreditCustome
     const done = (url: string | null) => { if (live) setLink((l) => (l === undefined ? url : l)); };
     // On a slow network the reminder goes with the UPI ID instead of making the owner wait.
     const giveUp = setTimeout(() => done(null), 8000);
-    api.statementLink(customer.id, 'unpaid').then((r) => done(api.payPageUrl(r.path)), () => done(null));
+    api.payLink(customer.id).then((r) => done(api.payPageUrl(r.path)), () => done(null));
     return () => { live = false; clearTimeout(giveUp); };
   }, [customer.id, upiId]);
 
