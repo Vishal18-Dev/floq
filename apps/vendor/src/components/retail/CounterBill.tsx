@@ -10,6 +10,8 @@ import { UpiQr } from '../sell/UpiQr';
 import { AddCustomerSheet } from './DuesScreen';
 import { SendSheet } from '../bills/SendSheet';
 import { api } from '../../services/api';
+import { billReachedServer } from '../../services/sync';
+import { isQueued } from '../../services/offlineBills';
 import { useBack } from '../../hooks/useBack';
 import { useStoreStore } from '../../store/useStoreStore';
 import {
@@ -33,6 +35,8 @@ type Flow = null | 'pay' | 'cash' | 'upi' | 'credit' | 'estimate' | 'done';
 
 interface Receipt {
   orderId: string;
+  /** Saved on this phone, not on the server yet. */
+  queued: boolean;
   phone?: string;
   total: number;
   method: 'CASH' | 'UPI' | 'CREDIT';
@@ -110,14 +114,16 @@ export function CounterBill({
         method,
         creditCustomerId: customer?.id,
         cashTendered: method === 'CASH' && tender ? tender : undefined,
+        estimateId: estimate?.id,
       };
       const order = await onCharge(charge);
       if (estimate) {
-        api.markEstimateBilled(estimate.id, order.id).catch(() => {});
+        if (!isQueued(order)) api.markEstimateBilled(estimate.id, order.id).catch(() => {}); // a queued bill carries it
         onEstimateUsed?.();
       }
       setLast({
         orderId: order.id,
+        queued: isQueued(order),
         phone: customer?.phone,
         total,
         method,
@@ -642,6 +648,7 @@ function DoneScreen({ receipt, onNewBill }: { receipt: Receipt; onNewBill: () =>
       </View>
       <Text style={styles.doneNote}>
         {receipt.method === 'CREDIT' ? `${receipt.customerName} now owes more. Stock is updated.` : 'Stock is updated.'}
+        {receipt.queued ? ' No internet right now, so the bill is saved on this phone. It goes to floq on its own.' : ''}
       </Text>
       <View style={{ marginTop: 'auto', gap: 8 }}>
         <TouchableOpacity style={styles.sendBillBtn} onPress={() => setSending(true)}>
@@ -659,6 +666,7 @@ function DoneScreen({ receipt, onNewBill }: { receipt: Receipt; onNewBill: () =>
           defaultPhone={receipt.phone}
           defaultName={receipt.customerName}
           makeLink={async (c) => {
+            await billReachedServer(receipt.orderId);
             const r = await api.shareBill(receipt.orderId, c);
             return { url: api.publicUrl(r.path), label: `${gst ? 'Invoice' : 'Bill'} ${r.number}` };
           }}

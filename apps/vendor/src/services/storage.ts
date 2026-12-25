@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { businessDate } from '@floq/utils';
-import { Category, Order, Product, Store, StoreSettings } from '@floq/types';
+import { Category, CreditCustomer, Order, Product, Store, StoreSettings } from '@floq/types';
 
 // Letters that are easy to call out at a counter (no I, O, Q, S, Z).
 const OFFLINE_LETTERS = 'ABCDEFGHJKLMNPRTUVWXY';
@@ -13,10 +13,21 @@ export interface PendingSyncItem {
   clientTimestamp: string;
 }
 
+// Every read-change-write of a stored list takes its turn. Without this, a bill
+// saved while a sync is clearing sent ones could be wiped by that clear.
+let turn: Promise<unknown> = Promise.resolve();
+function inTurn<T>(job: () => Promise<T>): Promise<T> {
+  const run = turn.then(job, job);
+  turn = run.catch(() => {});
+  return run;
+}
+
 const KEYS = {
   PRODUCTS: '@floq/products',
   CATEGORIES: '@floq/categories',
+  CUSTOMERS: '@floq/customers',
   SETTINGS: '@floq/settings',
+  BASIC_ONLY: '@floq/basic_only',
   STORE: '@floq/store',
   PENDING_SYNC: '@floq/pending_sync',
   CACHED_ORDERS: '@floq/cached_orders',
@@ -42,6 +53,34 @@ export class NativeStorageService {
   public static async getProducts(): Promise<Product[]> {
     const raw = await AsyncStorage.getItem(KEYS.PRODUCTS);
     return raw ? JSON.parse(raw) : [];
+  }
+
+  /** Keep the stored catalogue in step with a sale or delivery the server already has. */
+  public static async updateProducts(change: (p: Product[]) => Product[]): Promise<void> {
+    return inTurn(async () => this.saveProducts(change(await this.getProducts())));
+  }
+
+  // Credit book cache, as the server has it: credit bills need the names offline.
+  public static async getCustomers(): Promise<CreditCustomer[] | null> {
+    const raw = await AsyncStorage.getItem(KEYS.CUSTOMERS);
+    return raw ? JSON.parse(raw) : null;
+  }
+
+  public static async updateCustomers(change: (c: CreditCustomer[]) => CreditCustomer[]): Promise<CreditCustomer[]> {
+    return inTurn(async () => {
+      const next = change((await this.getCustomers()) || []);
+      await AsyncStorage.setItem(KEYS.CUSTOMERS, JSON.stringify(next));
+      return next;
+    });
+  }
+
+  /** Is this shop on Basic? Remembered, so Standard features stay locked when the app opens offline. */
+  public static async saveBasicOnly(basic: boolean): Promise<void> {
+    await AsyncStorage.setItem(KEYS.BASIC_ONLY, basic ? '1' : '0');
+  }
+
+  public static async getBasicOnly(): Promise<boolean> {
+    return (await AsyncStorage.getItem(KEYS.BASIC_ONLY)) === '1';
   }
 
   // Categories Cache
@@ -88,12 +127,11 @@ export class NativeStorageService {
   /** Forget the shop on this phone (logged out or removed). Sales that were
    *  never sent stay queued: they belong to that shop and only sync back to it. */
   public static async clearShop(): Promise<void> {
-    await AsyncStorage.multiRemove([KEYS.STORE, KEYS.PRODUCTS, KEYS.CATEGORIES, KEYS.SETTINGS, KEYS.CACHED_ORDERS]);
+    await AsyncStorage.multiRemove([KEYS.STORE, KEYS.PRODUCTS, KEYS.CUSTOMERS, KEYS.CATEGORIES, KEYS.SETTINGS, KEYS.BASIC_ONLY, KEYS.CACHED_ORDERS]);
   }
 
   // Pending Sync Queue
   public static async enqueuePendingOrder(order: Order, payment?: any): Promise<void> {
-    const current = await this.getPendingSyncItems();
     const item: PendingSyncItem = {
       id: order.id,
       storeId: order.storeId,
@@ -101,8 +139,12 @@ export class NativeStorageService {
       payment,
       clientTimestamp: new Date().toISOString(),
     };
-    current.push(item);
-    await AsyncStorage.setItem(KEYS.PENDING_SYNC, JSON.stringify(current));
+    await inTurn(async () => {
+      const current = await this.getPendingSyncItems();
+      if (current.some((i) => i.id === item.id)) return; // the same sale, tapped again
+      current.push(item);
+      await AsyncStorage.setItem(KEYS.PENDING_SYNC, JSON.stringify(current));
+    });
   }
 
   public static async getPendingSyncItems(): Promise<PendingSyncItem[]> {
@@ -116,8 +158,10 @@ export class NativeStorageService {
   }
 
   public static async removeSyncedOrders(syncedIds: string[]): Promise<void> {
-    const current = await this.getPendingSyncItems();
-    const filtered = current.filter((item) => !syncedIds.includes(item.id));
-    await AsyncStorage.setItem(KEYS.PENDING_SYNC, JSON.stringify(filtered));
+    await inTurn(async () => {
+      const current = await this.getPendingSyncItems();
+      const filtered = current.filter((item) => !syncedIds.includes(item.id));
+      await AsyncStorage.setItem(KEYS.PENDING_SYNC, JSON.stringify(filtered));
+    });
   }
 }

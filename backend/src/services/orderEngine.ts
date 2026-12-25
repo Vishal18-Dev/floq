@@ -33,6 +33,9 @@ export interface CreateOrderParams {
     unitPrice?: number;
     quantity: number;
     modifiers?: { name: string; priceDelta: number }[];
+    /** Offline sync only: the price already charged (per unit, or per kg for
+     *  loose goods). The customer has paid, so a later price change can't touch it. */
+    soldPrice?: number;
   }[];
   discount?: number;
   notes?: string;
@@ -45,6 +48,10 @@ export interface CreateOrderParams {
   // cash handed over (for change). Wholesale lines price at wholesale_price.
   isWholesale?: boolean;
   creditCustomerId?: string | null;
+  // Offline sync only: who it was for, in case the account was removed meanwhile.
+  account?: { name: string; kind?: string; phone?: string; gstin?: string; address?: string; stateCode?: string };
+  // Offline sync only: GST the phone charged on top of the lines. Undefined = GST was in the price.
+  soldTaxAdded?: number;
   cashTendered?: number;
   // The customer a shop order is for, also when paid on the spot (GST invoices).
   buyerId?: string | null;
@@ -90,6 +97,17 @@ export class OrderEngine {
       throw new Error(`Store not found with id: ${params.storeId}`);
     }
 
+    // Billed offline, and the empty account was removed on another phone before
+    // the bill got here. The goods are gone: open the account again.
+    const accountId = params.creditCustomerId || params.buyerId;
+    if (accountId && params.account) {
+      const a = params.account;
+      await query(
+        `INSERT INTO credit_customers (id, store_id, name, kind, phone, credit_limit, owes, created_at, gstin, address, state_code)
+         VALUES ($1, $2, $3, $4, $5, 0, 0, $6, $7, $8, $9) ON CONFLICT (id) DO NOTHING`,
+        [accountId, params.storeId, a.name, a.kind === 'SHOP' ? 'SHOP' : 'REGULAR', a.phone || null, now, a.gstin || null, a.address || null, a.stateCode || null]
+      );
+    }
     // Credit has to land on an account, or the money is never asked for.
     if (params.paymentMethod === 'CREDIT') {
       const account = params.creditCustomerId
@@ -125,13 +143,25 @@ export class OrderEngine {
       let costSnapshot: number | null = null;
       let itemSubtotal: number;
       let stock: (typeof computedItems)[number]['stock'];
+      const sold = itemInput.soldPrice;
 
-      if (itemInput.packId) {
-        // Retail pack SKU: price at wholesale for shop orders, else counter price.
-        const pack = await queryOne('SELECT * FROM product_packs WHERE id = $1 AND store_id = $2', [
-          itemInput.packId,
-          params.storeId,
-        ]);
+      // Retail pack SKU: price at wholesale for shop orders, else counter price.
+      const pack = itemInput.packId
+        ? await queryOne('SELECT * FROM product_packs WHERE id = $1 AND store_id = $2', [itemInput.packId, params.storeId])
+        : null;
+      const loose =
+        !itemInput.packId && itemInput.productId && sellUnit === 'GRAM'
+          ? await queryOne('SELECT * FROM products WHERE id = $1 AND store_id = $2', [itemInput.productId, params.storeId])
+          : null;
+
+      if (sold !== undefined && (itemInput.packId || sellUnit === 'GRAM') && !pack && !loose) {
+        // Sold offline, then deleted from the catalogue before the bill got
+        // here. The money is real, so keep the line by name; no stock to move.
+        productId = 'CUSTOM';
+        productName = itemInput.name || 'Item';
+        basePrice = sold;
+        itemSubtotal = sellUnit === 'GRAM' ? Math.round((sold * itemInput.quantity) / 1000) : sold * itemInput.quantity;
+      } else if (itemInput.packId) {
         if (!pack) {
           throw new Error(`Pack not found with id: ${itemInput.packId} in store ${params.storeId}`);
         }
@@ -140,22 +170,19 @@ export class OrderEngine {
         packId = pack.id;
         sellUnit = 'UNIT';
         const ws = pack.wholesale_price != null ? Number(pack.wholesale_price) : Number(pack.price);
-        basePrice = wholesale ? ws : Number(pack.price);
+        basePrice = sold ?? (wholesale ? ws : Number(pack.price));
         costSnapshot = pack.cost_price != null ? Number(pack.cost_price) : null;
         productName = `${prod?.name || 'Item'} ${pack.size}`;
         itemSubtotal = basePrice * itemInput.quantity;
         stock = { kind: 'pack', packId: pack.id, units: itemInput.quantity };
       } else if (itemInput.productId && sellUnit === 'GRAM') {
         // Loose goods sold by weight; quantity is grams.
-        const product = await queryOne('SELECT * FROM products WHERE id = $1 AND store_id = $2', [
-          itemInput.productId,
-          params.storeId,
-        ]);
+        const product = loose;
         if (!product) {
           throw new Error(`Product not found with id: ${itemInput.productId} in store ${params.storeId}`);
         }
         productId = product.id;
-        const perKg = Number(product.per_kg || product.price);
+        const perKg = sold ?? Number(product.per_kg || product.price);
         basePrice = perKg; // per-kg reference price; subtotal is the rounded amount
         productName = (product.name as string).replace(' (loose)', '');
         itemSubtotal = Math.round((perKg * itemInput.quantity) / 1000);
@@ -216,9 +243,31 @@ export class OrderEngine {
 
     // GST-registered shops: every sale is a GST invoice, and shop orders may add
     // GST on top. createdAt is only set for a sale already made offline.
-    const gst = isRetail && subtotal > discount
-      ? await gstOnSale(store, computedItems, { discount, wholesale, buyerId, buyerName: params.customerName, offline: !!params.createdAt })
-      : null;
+    const offline = !!params.createdAt;
+    const gstFor = async (extra: boolean) =>
+      isRetail && subtotal > discount
+        ? gstOnSale(store, computedItems, { discount, wholesale: extra, buyerId, buyerName: params.customerName, offline })
+        : null;
+    // Offline, the phone already decided whether GST went on top.
+    let gst = await gstFor(offline ? params.soldTaxAdded !== undefined : wholesale);
+    const paidTax = offline ? params.soldTaxAdded || 0 : 0;
+    if (offline && Math.abs((gst?.taxAdded || 0) - paidTax) > 0.004) {
+      // GST setup changed between the sale and the sync, so today's sum differs
+      // from what the customer paid. Their total stands: put the GST they paid
+      // into the lines and work it back out of that.
+      let before = 0;
+      let given = 0;
+      const goods = subtotal;
+      for (const item of computedItems) {
+        before += item.itemSubtotal;
+        const upto = Math.round((paidTax * 100 * before) / goods) / 100;
+        item.itemSubtotal = Math.round((item.itemSubtotal + upto - given) * 100) / 100;
+        given = upto;
+        item.unitPrice = Math.round((item.itemSubtotal / (item.sellUnit === 'GRAM' ? item.quantity / 1000 : item.quantity)) * 100) / 100;
+      }
+      subtotal = Math.round((goods + paidTax) * 100) / 100;
+      gst = await gstFor(false);
+    }
     const taxAdded = gst?.taxAdded || 0;
     const total = Math.max(0, Math.round((subtotal - discount + taxAdded) * 100) / 100);
 
@@ -376,9 +425,10 @@ export class OrderEngine {
           'UPDATE credit_customers SET owes = owes + $1 WHERE id = $2 AND store_id = $3',
           [total, params.creditCustomerId, params.storeId]
         );
-        // Start ageing only if the account was previously clear.
+        // Start ageing if the account was clear, or if this bill was made
+        // offline before the charge the ageing runs from now.
         await client.query(
-          'UPDATE credit_customers SET oldest_due_at = $1 WHERE id = $2 AND oldest_due_at IS NULL',
+          'UPDATE credit_customers SET oldest_due_at = $1 WHERE id = $2 AND (oldest_due_at IS NULL OR oldest_due_at > $1)',
           [now, params.creditCustomerId]
         );
       }

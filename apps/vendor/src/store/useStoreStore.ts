@@ -7,6 +7,8 @@ interface StoreState {
   store: Store | null;
   settings: StoreSettings | null;
   subscription: SubscriptionStatus | null;
+  /** Last known: on Basic. Only read while `subscription` is unknown. */
+  basicOnly: boolean;
   /** The plans screen is open, on this plan if one is named. */
   plans: { pick?: PlanOffer['tier'] } | null;
   openPlans: (pick?: PlanOffer['tier']) => void;
@@ -26,6 +28,7 @@ export const useStoreStore = create<StoreState>((set, get) => ({
   store: null,
   settings: null,
   subscription: null,
+  basicOnly: false,
   plans: null,
   openPlans: (pick) => set({ plans: { pick } }),
   closePlans: () => set({ plans: null }),
@@ -59,10 +62,13 @@ export const useStoreStore = create<StoreState>((set, get) => ({
 
   loadSubscription: async () => {
     try {
-      set({ subscription: await api.getSubscription() });
+      const subscription = await api.getSubscription();
+      set({ subscription });
+      NativeStorageService.saveBasicOnly(subscription.hasStandard === false).catch(() => {});
     } catch {
       // Non-fatal: if status can't load, don't lock the merchant out — the
       // backend still enforces the paywall on the sale itself.
+      set({ basicOnly: await NativeStorageService.getBasicOnly().catch(() => false) });
     }
   },
 

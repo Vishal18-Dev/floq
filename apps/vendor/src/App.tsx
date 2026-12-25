@@ -43,7 +43,8 @@ import { useStoreStore } from './store/useStoreStore';
 import { useOrdersStore } from './store/useOrdersStore';
 import { useCatalogStore } from './store/useCatalogStore';
 import { useCustomersStore } from './store/useCustomersStore';
-import { RetailCharge, isOverdue } from './services/retail';
+import { RetailCharge, cartLines, gstOnTop, isOverdue } from './services/retail';
+import { makeQueuedBill, waitingText } from './services/offlineBills';
 import { BackScope } from './hooks/useBack';
 import { useKeyboardPad } from './hooks/useKeyboardPad';
 
@@ -82,6 +83,9 @@ export default function App() {
   const [showSplash, setShowSplash] = useState(true);
   const [isOnline, setIsOnline] = useState(true);
   const [pendingSync, setPendingSync] = useState(0);
+  const [unsentToday, setUnsentToday] = useState(0);
+  const [reachable, setReachable] = useState(true);
+  const [syncProblem, setSyncProblem] = useState<string | null>(null);
   const [itemsOpen, setItemsOpen] = useState(false);
   const plansOpen = useStoreStore((s) => s.plans);
   const { openPlans, closePlans } = useStoreStore.getState();
@@ -142,9 +146,12 @@ export default function App() {
 
   // Connectivity + pending offline count from the sync engine.
   useEffect(() => {
-    const unsub = syncEngine.subscribe(({ isOnline: online, pendingCount }) => {
+    const unsub = syncEngine.subscribe(({ isOnline: online, pendingCount, canReach, pendingToday, problem }) => {
       setIsOnline(online);
       setPendingSync(pendingCount);
+      setUnsentToday(pendingToday);
+      setSyncProblem(problem);
+      setReachable(canReach);
     });
     return () => { unsub && unsub(); };
   }, []);
@@ -153,13 +160,29 @@ export default function App() {
   const loadAll = useCallback(async (silent = false) => {
     if (!isAuthenticated) return;
     if (!silent) setDataLoading(true);
-    await Promise.all([refreshMe(), loadStore(), loadCatalog(), loadOrders(), loadFigures(), loadSubscription()]);
-    if (!silent) setDataLoading(false);
+    const all = Promise.all([refreshMe(), loadStore(), loadCatalog(), loadOrders(), loadFigures(), loadSubscription()]);
+    if (silent) { await all; return; }
+    // On a dead or crawling connection, open the counter on what the phone
+    // remembers; the fresh copy slots in when it arrives.
+    const opened = setInterval(() => {
+      if (useStoreStore.getState().store && useCatalogStore.getState().products.length) setDataLoading(false);
+    }, 4000);
+    await all;
+    clearInterval(opened);
+    setDataLoading(false);
+    syncEngine.triggerSync(); // bills left from last time
   }, [isAuthenticated, refreshMe, loadStore, loadCatalog, loadOrders, loadFigures, loadSubscription]);
 
   useEffect(() => { if (isAuthenticated) loadAll(); }, [isAuthenticated, loadAll]);
   const loadAllRef = React.useRef(loadAll);
   loadAllRef.current = loadAll;
+
+  // A shop's waiting bills just reached the server: take its stock, dues and totals.
+  useEffect(() => {
+    syncEngine.setSyncedCallback(async () => {
+      if (useStoreStore.getState().store?.mode === 'RETAIL') await Promise.all([loadCatalog(), loadFigures()]);
+    });
+  }, [loadCatalog, loadFigures]);
 
   // The owner changed this person's role while the app was open.
   useEffect(() => {
@@ -393,9 +416,8 @@ export default function App() {
 
   // Retail counter bill / shop order. Online path: the backend reduces stock,
   // posts dues for credit, and stamps invoices. We mirror stock + dues locally
-  // so the shelf and Dues update instantly.
-  // ponytail: online-only for now; offline retail sync (stock/dues replay) is a
-  // follow-up — the common case is a connected counter.
+  // so the shelf and Dues update instantly. No internet: the bill waits on the
+  // phone and the server does the same work, once, when it arrives.
   const createRetailSale = useCallback(
     async (charge: RetailCharge): Promise<Order> => {
       const storeId = api.getStoreId();
@@ -404,23 +426,55 @@ export default function App() {
           ? { productId: i.productId, sellUnit: i.sellUnit, quantity: i.quantity }
           : { packId: i.packId, sellUnit: i.sellUnit, quantity: i.quantity }
       );
+      const id = saleId(charge);
+      const moves = charge.items.map((i) => ({ key: i.key, qty: i.quantity, loose: i.loose }));
+      const saveOnPhone = async (): Promise<Order> => {
+        const cart = Object.fromEntries(charge.items.map((i) => [i.key, i.quantity]));
+        const lines = cartLines(useCatalogStore.getState().products, cart, !!charge.isWholesale);
+        const account = useCustomersStore.getState().customers.find((c) => c.id === (charge.creditCustomerId || charge.buyerId));
+        const bill = makeQueuedBill({
+          id,
+          storeId,
+          ticketNumber: await NativeStorageService.getNextOfflineTicketNumber(),
+          charge,
+          lines,
+          account,
+          taxAdded: charge.isWholesale ? gstOnTop(lines, account) : undefined,
+          now: new Date().toISOString(),
+        });
+        await syncEngine.queueOfflineOrder(bill, { method: charge.method, status: bill.paymentStatus, amount: bill.total });
+        settleSale();
+        applyStockReduction(moves, true);
+        if (charge.method === 'CREDIT' && charge.creditCustomerId) applyCharge(charge.creditCustomerId, bill.total, true);
+        return bill;
+      };
+      if (!syncEngine.canReach()) return saveOnPhone();
       let res;
       try {
-        res = await api.createOrder({
-          id: saleId(charge),
-          storeId,
-          source: 'STAFF_POS',
-          items,
-          paymentMethod: charge.method,
-          immediatePayment: charge.method !== 'CREDIT',
-          creditCustomerId: charge.creditCustomerId,
-          buyerId: charge.buyerId,
-          customerName: charge.customerName,
-          isWholesale: charge.isWholesale,
-          cashTendered: charge.cashTendered,
-        });
+        res = await api.createOrder(
+          {
+            id,
+            storeId,
+            source: 'STAFF_POS',
+            items,
+            paymentMethod: charge.method,
+            immediatePayment: charge.method !== 'CREDIT',
+            creditCustomerId: charge.creditCustomerId,
+            buyerId: charge.buyerId,
+            customerName: charge.customerName,
+            isWholesale: charge.isWholesale,
+            cashTendered: charge.cashTendered,
+          },
+          { timeoutMs: 8000 }
+        );
         settleSale();
       } catch (e: any) {
+        // No answer, or the server is restarting. The bill may or may not have
+        // landed: queue it under the same id and the server keeps only one.
+        if (e?.network || e?.status >= 502) {
+          syncEngine.noteUnreachable();
+          return saveOnPhone();
+        }
         settleSale(e);
         if (e?.status === 402) {
           loadSubscription();
@@ -430,7 +484,7 @@ export default function App() {
       }
       upsertOrder(res.order);
       refreshAnalytics();
-      applyStockReduction(charge.items.map((i) => ({ key: i.key, qty: i.quantity, loose: i.loose })));
+      applyStockReduction(moves);
       if (charge.method === 'CREDIT' && charge.creditCustomerId) applyCharge(charge.creditCustomerId, res.order.total);
       return res.order;
     },
@@ -538,11 +592,17 @@ export default function App() {
           isOnline={isOnline}
           pendingSyncCount={pendingSync}
           onOpenSettings={() => setActiveTab('SETTINGS')}
-          todayRevenue={manager && mode === 'RETAIL' && activeTab === 'SELL' ? formatINR(dailySummary?.revenue || 0) : undefined}
+          todayRevenue={manager && mode === 'RETAIL' && activeTab === 'SELL' && dailySummary ? formatINR(dailySummary.revenue + unsentToday) : undefined}
           onOpenToday={() => setActiveTab('DAY')}
         />
 
         {IS_PLAY_BUILD ? null : <SubscriptionBanner subscription={subscription} onPress={() => openPlans()} />}
+
+        {mode === 'RETAIL' && pendingSync > 0 ? (
+          <TouchableOpacity style={styles.waiting} activeOpacity={0.8} onPress={() => syncEngine.triggerSync()} accessibilityRole="button" accessibilityLabel="Send waiting bills now">
+            <Text style={styles.waitingText}>{waitingText(pendingSync, reachable, syncProblem)}</Text>
+          </TouchableOpacity>
+        ) : null}
 
         <View style={styles.main}>
           {/* The counter stays mounted behind the other tabs, so a half-made bill
@@ -718,6 +778,8 @@ const styles = StyleSheet.create({
   authShell: { flex: 1, backgroundColor: palette.bg, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight ?? 24 : 0 },
   main: { flex: 1, backgroundColor: palette.bg },
   behind: { display: 'none' },
+  waiting: { marginHorizontal: 12, marginTop: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 14, backgroundColor: palette.ink },
+  waitingText: { color: '#FFFFFF', fontFamily: fonts.semibold, fontSize: 14, lineHeight: 19 },
   qrStrip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: 16, marginTop: 8, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, backgroundColor: palette.ink },
   qrStripText: { flex: 1, color: '#FFFFFF', fontFamily: fonts.semibold, fontSize: 15, marginRight: 8 },
   qrStripCta: { color: palette.highlight, fontFamily: fonts.semibold, fontSize: 14 },

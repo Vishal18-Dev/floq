@@ -2,6 +2,9 @@ import { create } from 'zustand';
 import { Category, DailySalesSummary, DayStatus, Product } from '@floq/types';
 import { api } from '../services/api';
 import { NativeStorageService } from '../services/storage';
+import { lessPendingStock, mutateStock, StockMove } from '../services/offlineBills';
+
+const pendingBills = () => NativeStorageService.getPendingFor(api.getStoreId()).catch(() => []);
 
 interface CatalogState {
   products: Product[];
@@ -19,31 +22,11 @@ interface CatalogState {
   deleteProduct: (id: string) => Promise<void>;
   toggleAvailability: (id: string, isAvailable: boolean) => Promise<void>;
   /** Decrement live stock after a sale/shop order — pack units or loose grams
-   *  by SKU key — so the shelf reflects it instantly (the server already did). */
-  applyStockReduction: (items: { key: string; qty: number; loose: boolean }[]) => void;
+   *  by SKU key — so the shelf reflects it instantly. `queued` = the bill is
+   *  still on this phone, so the stored copy of the server's stock stays as is. */
+  applyStockReduction: (items: StockMove[], queued?: boolean) => void;
   /** Add received stock back (Stock-arrived flow). */
-  applyStockReceipt: (items: { key: string; qty: number; loose: boolean }[]) => void;
-}
-
-// Shared stock mutator: `sign` is -1 to sell, +1 to receive.
-function mutateStock(products: Product[], items: { key: string; qty: number; loose: boolean }[], sign: number): Product[] {
-  if (!items.length) return products;
-  return products.map((p) => {
-    const looseHit = items.find((i) => i.loose && i.key === p.id);
-    if (looseHit) {
-      return { ...p, stockGrams: Math.max(0, (p.stockGrams ?? 0) + sign * looseHit.qty) };
-    }
-    if (p.packs?.some((k) => items.some((i) => !i.loose && i.key === k.id))) {
-      return {
-        ...p,
-        packs: p.packs.map((k) => {
-          const hit = items.find((i) => !i.loose && i.key === k.id);
-          return hit ? { ...k, stock: Math.max(0, k.stock + sign * hit.qty) } : k;
-        }),
-      };
-    }
-    return p;
-  });
+  applyStockReceipt: (items: StockMove[]) => void;
 }
 
 export const useCatalogStore = create<CatalogState>((set, get) => ({
@@ -55,20 +38,22 @@ export const useCatalogStore = create<CatalogState>((set, get) => ({
   isLoading: false,
 
   loadCatalog: async () => {
+    const fromPhone = async () => {
+      const [products, categories, pending] = await Promise.all([NativeStorageService.getProducts(), NativeStorageService.getCategories(), pendingBills()]);
+      set({ products: lessPendingStock(products, pending), categories });
+    };
     try {
       set({ isLoading: true });
+      if (!get().products.length) await fromPhone(); // open on the last known shelf while the server answers
       const res = await api.getCatalog();
-      set({ products: res.products, categories: res.categories, isLoading: false });
+      set({ products: lessPendingStock(res.products, await pendingBills()), categories: res.categories, isLoading: false });
       // Cache for offline launch.
       NativeStorageService.saveProducts(res.products).catch(() => {});
       NativeStorageService.saveCategories(res.categories).catch(() => {});
     } catch {
       // Offline / error → hydrate from cache. Real cache or empty; never demo data.
-      const [cachedProds, cachedCats] = await Promise.all([
-        NativeStorageService.getProducts(),
-        NativeStorageService.getCategories(),
-      ]);
-      set({ products: cachedProds, categories: cachedCats, isLoading: false });
+      await fromPhone();
+      set({ isLoading: false });
     }
   },
 
@@ -122,6 +107,12 @@ export const useCatalogStore = create<CatalogState>((set, get) => ({
     }
   },
 
-  applyStockReduction: (items) => set((s) => ({ products: mutateStock(s.products, items, -1) })),
-  applyStockReceipt: (items) => set((s) => ({ products: mutateStock(s.products, items, +1) })),
+  applyStockReduction: (items, queued) => {
+    set((s) => ({ products: mutateStock(s.products, items, -1) }));
+    if (!queued) NativeStorageService.updateProducts((p) => mutateStock(p, items, -1)).catch(() => {});
+  },
+  applyStockReceipt: (items) => {
+    set((s) => ({ products: mutateStock(s.products, items, +1) }));
+    NativeStorageService.updateProducts((p) => mutateStock(p, items, +1)).catch(() => {});
+  },
 }));

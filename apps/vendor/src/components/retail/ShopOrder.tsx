@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert } from 'react-native';
 import { Product, CreditCustomer, Order } from '@floq/types';
-import { gstBreakup } from '@floq/utils';
 import { palette, fonts } from '../../theme';
-import { INR, entries, cartLines, cartTotal, retailPrefs, paisa, Cart, RetailCharge } from '../../services/retail';
+import { INR, entries, cartLines, cartTotal, gstOnTop, retailPrefs, paisa, Cart, RetailCharge } from '../../services/retail';
 import { SendSheet } from '../bills/SendSheet';
 import { api } from '../../services/api';
+import { billReachedServer } from '../../services/sync';
+import { isQueued } from '../../services/offlineBills';
 import { useBack } from '../../hooks/useBack';
 import { AddCustomerSheet } from './DuesScreen';
 import { useStoreStore } from '../../store/useStoreStore';
@@ -36,7 +37,7 @@ export function ShopOrder({
   const [picked, setTerms] = useState<Terms>('CREDIT');
   const terms: Terms = !creditOn && picked === 'CREDIT' ? 'UPI' : picked;
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<{ orderId: string; invoice: string; cust: string; phone?: string; total: number; terms: Terms } | null>(null);
+  const [done, setDone] = useState<{ orderId: string; queued: boolean; invoice: string; cust: string; phone?: string; total: number; terms: Terms } | null>(null);
   const [sending, setSending] = useState(false);
   const shop = useStoreStore((st) => st.store?.name) || 'floq';
 
@@ -59,11 +60,8 @@ export function ShopOrder({
   const goods = cartTotal(lines);
   // Prices quoted plus GST: the server works out the same figure for the invoice.
   const gst = useStoreStore((st) => st.settings?.gst);
-  const home = useStoreStore((st) => st.store?.gstin)?.slice(0, 2);
-  const taxed = gst?.wholesaleExtra
-    ? gstBreakup(lines.map((l) => ({ amount: l.amount, rate: l.entry.product.gstRate || 0 })), { extra: true, interState: !!cust?.stateCode && cust.stateCode !== home })
-    : null;
-  const total = taxed ? taxed.total : goods;
+  const tax = gstOnTop(lines, cust);
+  const total = paisa(goods + (tax || 0));
   const live = total > 0;
 
   const newOwes = paisa((cust?.owes || 0) + (terms === 'CREDIT' ? total : 0));
@@ -95,7 +93,7 @@ export function ShopOrder({
         isWholesale: true,
       };
       const order = await onCharge(charge);
-      setDone({ orderId: order.id, invoice: order.invoiceNumber || '—', cust: cust.name, phone: cust.phone, total: order.total, terms });
+      setDone({ orderId: order.id, queued: isQueued(order), invoice: order.invoiceNumber || '—', cust: cust.name, phone: cust.phone, total: order.total, terms });
       setCases({});
     } catch (e: any) {
       Alert.alert('Invoice not saved', `${e?.message || 'Try again.'}\n\nThe order is still here. Tap again when you are ready; it is never billed twice.`);
@@ -107,12 +105,13 @@ export function ShopOrder({
   if (done) {
     return (
       <View style={styles.doneWrap}>
-        <Text style={styles.doneTag}>Invoice {done.invoice}</Text>
+        <Text style={styles.doneTag}>{done.queued ? 'Saved on this phone' : `Invoice ${done.invoice}`}</Text>
         <View style={{ marginTop: 'auto', gap: 8 }}>
           <Text style={styles.doneCust}>{done.cust}</Text>
           <Text style={styles.doneTotal}>{INR(done.total)}</Text>
           <Text style={styles.doneNote}>
             {done.terms === 'CREDIT' ? `On their account. Due in ${CREDIT_DAYS} days.` : `Paid by ${done.terms === 'CASH' ? 'cash' : 'UPI'}.`} Stock is already reduced.
+            {done.queued ? ' No internet right now: the invoice gets its number when it reaches floq, and then you can send it.' : ''}
           </Text>
           <TouchableOpacity style={styles.doneSend} onPress={() => setSending(true)}>
             <Text style={styles.doneSendText}>Send invoice</Text>
@@ -124,11 +123,12 @@ export function ShopOrder({
         {sending ? (
           <SendSheet
             title="Send the invoice"
-            heading={`Invoice ${done.invoice} · ${done.cust}`}
+            heading={done.queued ? done.cust : `Invoice ${done.invoice} · ${done.cust}`}
             amount={done.total}
             defaultPhone={done.phone}
             defaultName={done.cust}
             makeLink={async (c) => {
+              await billReachedServer(done.orderId);
               const r = await api.shareBill(done.orderId, c);
               return { url: api.publicUrl(r.path), label: `${gst ? 'Invoice' : 'Bill'} ${r.number}` };
             }}
@@ -214,7 +214,7 @@ export function ShopOrder({
             ? `Over their credit limit by ${INR(over)}. Ask for part payment first.`
             : `After this order they owe ${INR(newOwes)}${cust.creditLimit > 0 ? ` of ${INR(cust.creditLimit)}` : ''}.`}
         </Text>
-        {taxed && live ? <Text style={styles.creditLine}>{INR(goods)} + GST {INR(paisa(total - goods))}</Text> : null}
+        {tax !== undefined && live ? <Text style={styles.creditLine}>{INR(goods)} + GST {INR(tax)}</Text> : null}
         <TouchableOpacity style={[styles.sendBtn, (!live || busy) && styles.sendBtnOff]} disabled={!live || busy} onPress={send} activeOpacity={0.85}>
           <Text style={[styles.sendLabel, (!live || busy) && styles.sendLabelOff]}>{busy ? '…' : cust ? 'Make invoice' : 'Choose shop'}</Text>
           <Text style={[styles.sendTotal, (!live || busy) && styles.sendLabelOff]}>{INR(total)}</Text>

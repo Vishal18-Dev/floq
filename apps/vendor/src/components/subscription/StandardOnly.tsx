@@ -6,7 +6,7 @@ import { IS_PLAY_BUILD } from '../../services/storeBuild';
 
 /** True when this shop pays for Basic, so Standard features are locked. An
  *  unknown plan is not locked: the server has the last word. */
-export const useBasicOnly = (): boolean => useStoreStore((s) => s.subscription?.hasStandard === false);
+export const useBasicOnly = (): boolean => useStoreStore((s) => (s.subscription ? s.subscription.hasStandard === false : s.basicOnly));
 
 /** Stands where a Standard feature would be. The Play build may not point to a way to pay. */
 export function StandardOnly({ title, body }: { title: string; body: string }) {
