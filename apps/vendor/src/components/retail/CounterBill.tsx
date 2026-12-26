@@ -9,6 +9,7 @@ import { HapticFeedback } from '../../services/haptics';
 import { UpiQr } from '../sell/UpiQr';
 import { AddCustomerSheet } from './DuesScreen';
 import { SendSheet } from '../bills/SendSheet';
+import { SaveCustomer } from '../regulars/SaveCustomer';
 import { api } from '../../services/api';
 import { billReachedServer } from '../../services/sync';
 import { isQueued } from '../../services/offlineBills';
@@ -651,6 +652,8 @@ function DoneScreen({ receipt, onNewBill }: { receipt: Receipt; onNewBill: () =>
         {receipt.queued ? ' No internet right now, so the bill is saved on this phone. It goes to floq on its own.' : ''}
       </Text>
       <View style={{ marginTop: 'auto', gap: 8 }}>
+        {/* A credit bill is already on their account. */}
+        {receipt.method === 'CREDIT' ? null : <SaveCustomer orderId={receipt.orderId} />}
         <TouchableOpacity style={styles.sendBillBtn} onPress={() => setSending(true)}>
           <Text style={styles.sendBillText}>{gst ? 'Send invoice' : 'Send bill'}</Text>
         </TouchableOpacity>

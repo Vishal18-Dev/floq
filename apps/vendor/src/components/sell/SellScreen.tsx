@@ -11,6 +11,7 @@ import type { StringKey } from '../../i18n/strings';
 import { Numpad, EmptyState } from '../common/ui';
 import { Icon } from '../common/Icon';
 import { UpiQr } from './UpiQr';
+import { SaveCustomer } from '../regulars/SaveCustomer';
 
 export interface ChargeLine {
   productId?: string;
@@ -121,6 +122,7 @@ export const SellScreen: React.FC<Props> = ({ products, dailySummary, settings, 
     const dismiss = () => { setLastOrder(null); setLastChange(0); setPhase('SELL'); };
     const items = lastOrder.items?.map((i) => `${i.quantity} ${i.productNameSnapshot}`).join(', ');
     return (
+      <View style={styles.ticketWrap}>
       <Pressable style={styles.ticket} onPress={dismiss} accessibilityRole="button" accessibilityLabel="Tap to keep selling">
         <Text style={styles.paidChip}>Paid · {(lastOrder.payMethod || lastMethod) === 'UPI' ? 'UPI' : 'Cash'} {formatINR(lastOrder.total)}</Text>
         <View style={{ marginTop: 'auto' }}>
@@ -134,6 +136,9 @@ export const SellScreen: React.FC<Props> = ({ products, dailySummary, settings, 
           {local('tapToKeepSelling') ? <Text style={[styles.ticketHintLocal, lf]}>{local('tapToKeepSelling')}</Text> : null}
         </View>
       </Pressable>
+      {/* Beside the tap area, not in it: a tap on its sheet must not close the token. */}
+      <View style={styles.ticketFoot}><SaveCustomer key={lastOrder.id} orderId={lastOrder.id} /></View>
+      </View>
     );
   }
 
@@ -451,7 +456,9 @@ const styles = StyleSheet.create({
   upiStatus: { borderRadius: 14, minHeight: 48, backgroundColor: palette.card, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14 },
   upiStatusText: { fontFamily: fonts.semibold, fontSize: 16, color: palette.neutral[600] },
 
-  ticket: { flex: 1, backgroundColor: palette.highlight, paddingHorizontal: 24, paddingTop: 24, paddingBottom: 32 },
+  ticketWrap: { flex: 1, backgroundColor: palette.highlight },
+  ticket: { flex: 1, paddingHorizontal: 24, paddingTop: 24, paddingBottom: 16 },
+  ticketFoot: { paddingHorizontal: 16, paddingBottom: 16 },
   paidChip: { borderRadius: 8, alignSelf: 'flex-start', fontFamily: fonts.semibold, fontSize: 16, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: palette.successBg, color: palette.success, overflow: 'hidden' },
   ticketLabel: { fontFamily: fonts.semibold, fontSize: 20, color: palette.onHighlight },
   ticketToken: { fontFamily: fonts.heading, fontWeight: '800', fontSize: 160, lineHeight: 160, letterSpacing: -4, color: palette.onHighlight },

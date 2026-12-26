@@ -25,6 +25,8 @@ export async function seedDatabase(force: boolean = false): Promise<void> {
       'autopay_mandates',
       'subscriptions',
       'bill_contacts',
+      'regular_messages',
+      'regulars',
       'estimates',
       'gst_documents',
       'gst_series',

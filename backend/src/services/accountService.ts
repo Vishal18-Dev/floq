@@ -7,6 +7,8 @@ const STORE_TABLES = [
   'gst_documents',
   'gst_series',
   'bill_contacts',
+  'regular_messages',
+  'regulars',
   'estimates',
   'dues_entries',
   'credit_customers',

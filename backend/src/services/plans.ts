@@ -40,6 +40,7 @@ const FEATURES: Record<Business, Record<'basic' | 'standard' | 'premium', string
       'Everything in Basic',
       'QR ordering from the customer’s phone',
       'Kitchen autopilot with ready times',
+      'Regulars list, and WhatsApp to those who stop coming',
       'See how many QR customers come back',
       'Month view with profit',
       'Unlimited staff logins',
@@ -59,6 +60,7 @@ const FEATURES: Record<Business, Record<'basic' | 'standard' | 'premium', string
     ],
     standard: [
       'Everything in Basic',
+      'Regulars list, and WhatsApp to those who stop coming',
       'Account statements for credit customers',
       'Wholesale orders by the case, on credit',
       'Month view with profit',

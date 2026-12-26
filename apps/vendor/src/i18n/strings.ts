@@ -32,6 +32,7 @@ export const STRINGS = {
   day: { en: 'Day', ta: 'நாள்', hi: 'दिन', mr: 'दिवस', kn: 'ದಿನ' },
   today: { en: 'Today', ta: 'இன்று', hi: 'आज', mr: 'आज', kn: 'ಇಂದು' },
   month: { en: 'Month', ta: 'மாதம்', hi: 'महीना', mr: 'महिना', kn: 'ತಿಂಗಳು' },
+  regulars: { en: 'Regulars', ta: 'வாடிக்கை', hi: 'ग्राहक', mr: 'ग्राहक', kn: 'ಗ್ರಾಹಕರು' },
   week: { en: 'Week', ta: 'வாரம்', hi: 'हफ़्ता', mr: 'आठवडा', kn: 'ವಾರ' },
   orders: { en: 'orders', ta: 'ஆர்டர்கள்', hi: 'ऑर्डर', mr: 'ऑर्डर', kn: 'ಆರ್ಡರ್‌ಗಳು' },
 
