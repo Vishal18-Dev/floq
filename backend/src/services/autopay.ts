@@ -20,6 +20,13 @@ const FINAL = ['cancelled', 'completed', 'expired'];
 export const autopayAvailable = () =>
   Boolean(config.razorpay.keyId && config.razorpay.keySecret && config.razorpay.webhookSecret);
 
+/** Test shops (ticked in the admin dashboard) come first; everyone else once it is opened to all. */
+async function offeredTo(storeId: string): Promise<boolean> {
+  if (!autopayAvailable()) return false;
+  if (config.razorpay.allShops) return true;
+  return Boolean((await queryOne('SELECT is_test FROM stores WHERE id = $1', [storeId]))?.is_test);
+}
+
 async function razorpay(method: 'GET' | 'POST', path: string, body?: object): Promise<any> {
   const res = await fetch(`https://api.razorpay.com/v1${path}`, {
     method,
@@ -84,7 +91,7 @@ export async function stopAllForStore(client: any, storeId: string): Promise<voi
 export const autopay = {
   /** Where the shop approves automatic payments. Nothing is on until it does. */
   async start(storeId: string, plan: Plan, wanted?: Tier): Promise<{ link: string }> {
-    if (!autopayAvailable()) throw new HttpError(503, 'AUTOPAY_UNAVAILABLE', 'Automatic renewal is not available yet.');
+    if (!(await offeredTo(storeId))) throw new HttpError(503, 'AUTOPAY_UNAVAILABLE', 'Automatic renewal is not available yet.');
     await subscriptionService.getStatus(storeId); // makes the row that is locked below
     const { early } = await storeOf(storeId);
     const tier = wanted || defaultTier(early);
@@ -143,7 +150,7 @@ export const autopay = {
   async status(storeId: string) {
     const [latest] = await query('SELECT plan, tier, amount, status FROM autopay_mandates WHERE store_id = $1 AND status_at > 0 ORDER BY created_at DESC LIMIT 1', [storeId]);
     return {
-      available: autopayAvailable(),
+      available: await offeredTo(storeId),
       on: Boolean(latest && ON.includes(latest.status)),
       plan: (latest?.plan as string) || null,
       tier: (latest?.tier as string) || null,
