@@ -68,7 +68,7 @@ describe('Automatic renewal', () => {
     Object.assign(config.razorpay, saved);
   });
   beforeEach(async () => {
-    Object.assign(config.razorpay, { keyId: 'key', keySecret: 'secret', webhookSecret: 'hook' });
+    Object.assign(config.razorpay, { keyId: 'key', keySecret: 'secret', webhookSecret: 'hook', allShops: true });
     calls = [];
     remote = {};
     down = false;
@@ -86,6 +86,16 @@ describe('Automatic renewal', () => {
     expect((await start()).status).toBe(503);
     expect((await send(event('activated', { status: 'active' }), '')).status).toBe(401);
     expect(calls).toEqual([]);
+  });
+
+  it('is offered only to test shops until it is opened to all', async () => {
+    config.razorpay.allShops = false;
+    expect((await status()).autopay.available).toBe(false);
+    await start().expect(503);
+    expect(calls).toHaveLength(0);
+    await execute('UPDATE stores SET is_test = true WHERE id = $1', [STORE]);
+    expect((await status()).autopay.available).toBe(true);
+    await start().expect(201);
   });
 
   it('first debit waits for the trial to end, and a second tap opens the same link', async () => {

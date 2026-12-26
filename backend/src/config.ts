@@ -85,10 +85,12 @@ export const config = {
   },
   // Razorpay collects automatic renewals (UPI AutoPay). Env only: until all three
   // are set, the app offers no automatic renewal and the webhook refuses everything.
+  // Then only test shops see it, until RAZORPAY_ALL_SHOPS is "true".
   razorpay: {
     keyId: process.env.RAZORPAY_KEY_ID || '',
     keySecret: process.env.RAZORPAY_KEY_SECRET || '',
     webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || '',
+    allShops: process.env.RAZORPAY_ALL_SHOPS === 'true',
   },
   // Subscription: manual UPI, paywall-gated. Prices in rupees. 7-day free trial
   // from signup; on expiry new sales are blocked but data stays readable. These two

@@ -37,6 +37,8 @@ services:
         sync: false                   # SET THIS YOURSELF: Razorpay live key secret
       - key: RAZORPAY_WEBHOOK_SECRET
         sync: false                   # SET THIS YOURSELF: the secret typed when adding the webhook in Razorpay
+      - key: RAZORPAY_ALL_SHOPS
+        sync: false                   # SET THIS YOURSELF: "true" offers automatic renewal to every shop; until then only test shops see it
       - key: ADMIN_GOOGLE_CLIENT_ID
         sync: false                   # SET THIS YOURSELF: Google sign-in for /admin (see apps/admin/README.md)
       - key: ADMIN_EMAILS
