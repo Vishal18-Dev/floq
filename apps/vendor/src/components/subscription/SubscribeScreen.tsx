@@ -96,6 +96,9 @@ export function SubscribeScreen({
   const isOwner = useAuthStore((s) => s.session?.role) === 'OWNER';
   const auto = subscription.autopay;
   const [approving, setApproving] = useState(false);
+  // Days left on this same plan are used up first, as on the server. Until then
+  // Razorpay only takes ₹5 to confirm the account, and gives it back.
+  const paysLater = subscription.daysLeft > 0 && (subscription.status === 'trial' || (subscription.status === 'active' && (!subscription.tier || subscription.tier === chosen.tier)));
   const openAutopay = async () => {
     if (busy) return;
     setBusy(true);
@@ -285,6 +288,11 @@ export function SubscribeScreen({
           <Text style={styles.autoText}>
             {approving ? 'Waiting for your approval in the UPI app. This updates on its own.' : 'Approve once in your UPI app. Your plan then renews by itself.'}
           </Text>
+          {paysLater ? (
+            <Text style={styles.autoText}>
+              You pay a refundable ₹5 now to confirm your account. The first {formatINR(amount)} is taken when your {subscription.status === 'trial' ? 'free trial' : 'current plan'} ends.
+            </Text>
+          ) : null}
           <Text style={styles.scanLabel}>OR PAY ONCE</Text>
         </View>
       ) : null}
