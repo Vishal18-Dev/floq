@@ -49,6 +49,7 @@ const FEATURES: Record<Business, Record<'basic' | 'standard' | 'premium', string
   RETAIL: {
     basic: [
       'Bills by pack or weight: cash, UPI or credit',
+      'Billing without internet',
       'PDF bills on WhatsApp or email',
       'Dues book with WhatsApp reminders',
       'Stock, low-stock warnings and reorder lists',

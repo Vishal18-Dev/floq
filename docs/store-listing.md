@@ -84,7 +84,7 @@ CLOSE THE DAY
 • Close the day and look back at past days
 
 MADE FOR YOUR SHOP
-• Food counters work offline: cash sales save on the phone and sync when the internet is back
+• Keep billing without internet: bills save on the phone and sync when it is back
 • Add staff with their own login, and remove them any time
 • Food stalls get a token queue for orders
 • English with Hindi, Tamil, Marathi or Kannada alongside
