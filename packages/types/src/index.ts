@@ -547,6 +547,39 @@ export type ReturningCustomers =
   | { ready: false; readyOn: string }
   | { ready: true; customers: number; returned: number; missingRegulars: number };
 
+/** Somebody who buys at a shop: saved by phone after a sale, or a Dues account. */
+export interface Regular {
+  id: string;
+  name?: string;
+  /** 10 digits. Missing for a Dues account without a mobile number. */
+  phone?: string;
+  /** Has a credit account in Dues. */
+  account: boolean;
+  /** They said yes to messages from this shop. */
+  offersOk: boolean;
+  /** Days they bought something in the last year; two bills in one day are one visit. */
+  visits: number;
+  /** Business date of the last one. */
+  lastVisit?: string;
+  daysSince?: number;
+  /** Rupees in the last year. Left out for the counter's lookup. */
+  spent?: number;
+  /** Up to two items they keep buying. */
+  usual: string[];
+  /** Three visits or more. */
+  regular: boolean;
+  /** A regular who has been away much longer than usual. */
+  quiet: boolean;
+  /** The last time the owner wrote to them from floq (ISO). */
+  messagedAt?: string;
+}
+
+/** GET /api/regulars. winBack: quiet regulars written to in the last 60 days, and how many bought again within 30 days. */
+export interface RegularsSummary {
+  customers: Regular[];
+  winBack: { messaged: number; cameBack: number };
+}
+
 /** GET /api/analytics/week. Weeks run Monday to Sunday, in 4 am business days. */
 export interface WeekSummary {
   start: string;

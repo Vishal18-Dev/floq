@@ -5,6 +5,8 @@ import {
   DailySalesSummary, DayStatus,
   WeekSummary,
   MonthSummary,
+  Regular,
+  RegularsSummary,
   Order,
   OrderStatus,
   Product,
@@ -762,6 +764,34 @@ class NativeApiClient {
   /** One month (YYYY-MM); without it, the month worth opening on. */
   public async getMonth(month?: string): Promise<MonthSummary> {
     return this.request(`/analytics/month${month ? `?month=${month}` : ''}`);
+  }
+
+  /** Everyone who buys here, most visits first. */
+  public async getRegulars(): Promise<RegularsSummary> {
+    return this.request('/regulars');
+  }
+
+  /** What the shop knows about a mobile number, or null. */
+  public async lookUpRegular(phone: string): Promise<{ customer: Regular | null }> {
+    return this.request(`/regulars/lookup/${encodeURIComponent(phone)}`);
+  }
+
+  /** This sale was for this customer. */
+  public async saveVisit(data: { orderId: string; phone: string; name?: string; offersOk?: boolean }): Promise<{ customer: Regular }> {
+    return this.request('/regulars/visits', { method: 'POST', body: JSON.stringify(data) });
+  }
+
+  public async updateRegular(id: string, data: { name?: string; offersOk?: boolean }): Promise<{ success: boolean }> {
+    return this.request(`/regulars/${id}`, { method: 'PATCH', body: JSON.stringify(data) });
+  }
+
+  /** Note that the owner is writing to them. Refused if they never said yes to messages. */
+  public async noteRegularMessage(id: string): Promise<{ sentAt: string }> {
+    return this.request(`/regulars/${id}/messages`, { method: 'POST', body: '{}' });
+  }
+
+  public async removeRegular(id: string): Promise<{ success: boolean }> {
+    return this.request(`/regulars/${id}`, { method: 'DELETE' });
   }
 
   /** What the shop pays: per piece for a pack, per kg for a loose good. */

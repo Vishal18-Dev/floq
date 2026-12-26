@@ -22,7 +22,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
           <Text style={s.headTitle}>{title}</Text>
           <TouchableOpacity style={s.done} onPress={onClose} accessibilityRole="button"><Text style={s.doneText}>Done</Text></TouchableOpacity>
         </View>
-        <ScrollView contentContainerStyle={s.body}>{children}</ScrollView>
+        <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">{children}</ScrollView>
       </SafeAreaView>
     </Modal>
   );
